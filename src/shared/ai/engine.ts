@@ -72,9 +72,28 @@ export interface GpuInfo {
   reason: string | null;
 }
 
+/** Tên trình duyệt đang chạy trang (để người dùng biết có đang ở Chrome/Edge thật hay trình duyệt nhúng). */
+export function describeBrowser(): string {
+  const ua = navigator.userAgent;
+  const embedded = /Electron\/|\bCode\/|VSCode|Cursor\//i.test(ua);
+  const name =
+    ua.match(/Edg\/([\d.]+)/)?.[0].replace('Edg', 'Edge') ??
+    ua.match(/Chrome\/([\d.]+)/)?.[0] ??
+    ua.match(/Firefox\/([\d.]+)/)?.[0] ??
+    ua.match(/Version\/([\d.]+).*Safari/)?.[0]?.replace(/ .*/, ' (Safari)') ??
+    'không rõ';
+  return embedded
+    ? `${name} — đây là trình duyệt NHÚNG trong ứng dụng (VS Code/Electron), không phải Chrome/Edge thật; hãy copy địa chỉ và dán vào Chrome hoặc Edge`
+    : name;
+}
+
 /** Kiểm tra WebGPU và lấy tên adapter; khi thất bại trả về lý do cụ thể. */
 export async function detectWebGPU(): Promise<GpuInfo> {
-  const fail = (reason: string): GpuInfo => ({ supported: false, adapter: null, reason });
+  const fail = (reason: string): GpuInfo => ({
+    supported: false,
+    adapter: null,
+    reason: `${reason} [Đang chạy trong: ${describeBrowser()}]`,
+  });
 
   if (!window.isSecureContext) {
     return fail(
