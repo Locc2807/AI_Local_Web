@@ -169,6 +169,8 @@ function validDob(v: string | null): string | null {
  * - Chuỗi giữ chỗ ("Unknown", "N/A", "không rõ"…) → null.
  * - Số liên lạc/định danh (SĐT, CCCD, BHYT) và họ tên không có trong văn bản gốc → null (chống bịa).
  * - Giới tính chỉ giữ khi văn bản có dấu hiệu rõ ràng và khớp (anh/ông/nam, chị/cô/bà/nữ).
+ * - Danh sách rỗng → null (riêng dị ứng: [] chỉ khi văn bản nói rõ không dị ứng); với `groundLists` (chế độ
+ *   máy yếu) mỗi mục triệu chứng/bệnh/thuốc/dị ứng phải có trong văn bản gốc.
  * - Mã bảo hiểm/chuyên khoa ngoài danh sách → null.
  * - Chiều cao/cân nặng ngoài ngưỡng hợp lý, ngày sinh sai/tương lai → null.
  */
@@ -176,6 +178,7 @@ export function normalizeIntake(
   input: Intake,
   ctx: ExtractContext,
   sourceText: string,
+  opts: { groundLists?: boolean } = {},
 ): { data: Intake; warnings: string[] } {
   const warnings: string[] = [];
   const a = { ...input.administrative };
@@ -262,15 +265,31 @@ export function normalizeIntake(
   // Lâm sàng
   c.chief_complaint = cleanScalar(c.chief_complaint);
   c.symptom_duration = cleanScalar(c.symptom_duration);
-  c.symptoms = cleanList(c.symptoms);
-  c.chronic_conditions = cleanList(c.chronic_conditions);
-  c.current_medications = cleanList(c.current_medications);
 
-  // Dị ứng: "không có/none" chỉ được coi là [] khi văn bản thật sự nói không dị ứng; ngược lại là null.
-  if (c.allergies && c.allergies.length > 0 && c.allergies.every((x) => NO_ALLERGY_ITEM.test(x.trim()))) {
-    c.allergies = SAYS_NO_ALLERGY.test(sourceText) ? [] : null;
+  // Danh sách: ở chế độ máy yếu mỗi mục phải có trong văn bản gốc (model nhỏ hay dịch sang tiếng Anh/bịa thêm).
+  // Danh sách rỗng nghĩa là "không có gì" nên chỉ giữ khi văn bản nói rõ; còn lại là null.
+  const list = (items: string[] | null, label: string): string[] | null => {
+    const cleaned = cleanList(items);
+    if (!cleaned) return null;
+    const kept = opts.groundLists
+      ? cleaned.filter((x) => {
+          const found = srcFold.includes(fold(x));
+          if (!found) warnings.push(`Bỏ ${label} "${x}" vì không có trong văn bản gốc.`);
+          return found;
+        })
+      : cleaned;
+    return kept.length > 0 ? kept : null;
+  };
+  c.symptoms = list(c.symptoms, 'triệu chứng');
+  c.chronic_conditions = list(c.chronic_conditions, 'bệnh mạn tính');
+  c.current_medications = list(c.current_medications, 'thuốc đang dùng');
+
+  // Dị ứng: [] ("không dị ứng") chỉ được giữ khi văn bản thật sự nói vậy; "không có/none" cũng quy về [] hoặc null như thế.
+  const saysNone = SAYS_NO_ALLERGY.test(sourceText);
+  if (c.allergies && (c.allergies.length === 0 || c.allergies.every((x) => NO_ALLERGY_ITEM.test(x.trim())))) {
+    c.allergies = saysNone ? [] : null;
   } else {
-    c.allergies = cleanList(c.allergies);
+    c.allergies = list(c.allergies, 'dị ứng');
   }
 
   if (c.height_cm !== null && !(c.height_cm >= 30 && c.height_cm <= 250)) {
@@ -355,7 +374,7 @@ export async function extractIntake(
         failures.push(`Lần ${attempt + 1} (${modeName[attempt]}): sai cấu trúc — ${issues}. Model trả: ${raw.slice(0, 200)}`);
         continue;
       }
-      let { data, warnings } = normalizeIntake(parsed.data, ctx, source);
+      let { data, warnings } = normalizeIntake(parsed.data, ctx, source, { groundLists: mode === 'lite' });
       if (mode === 'lite') {
         const sup = supplementFromText(data, source);
         data = sup.data;
