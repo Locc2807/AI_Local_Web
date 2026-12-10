@@ -59,7 +59,7 @@ interface GpuAdapterLike {
   info?: { vendor?: string; architecture?: string; description?: string };
 }
 interface GpuLike {
-  requestAdapter(): Promise<GpuAdapterLike | null>;
+  requestAdapter(options?: { powerPreference?: 'low-power' | 'high-performance' }): Promise<GpuAdapterLike | null>;
 }
 const getGpu = () => (navigator as unknown as { gpu?: GpuLike }).gpu;
 
@@ -68,20 +68,38 @@ export const hasWebGPU = () => getGpu() !== undefined;
 export interface GpuInfo {
   supported: boolean;
   adapter: string | null;
+  /** Lý do cụ thể khi không dùng được WebGPU (để người dùng biết cách xử lý). */
+  reason: string | null;
 }
 
-/** Kiểm tra WebGPU và lấy tên adapter (nếu trình duyệt cho phép). */
+/** Kiểm tra WebGPU và lấy tên adapter; khi thất bại trả về lý do cụ thể. */
 export async function detectWebGPU(): Promise<GpuInfo> {
+  const fail = (reason: string): GpuInfo => ({ supported: false, adapter: null, reason });
+
+  if (!window.isSecureContext) {
+    return fail(
+      `Trang đang mở ở địa chỉ không an toàn (${window.location.origin}). WebGPU chỉ hoạt động trên https hoặc localhost — hãy mở bằng http://localhost:5173, không dùng địa chỉ IP hay tên máy.`,
+    );
+  }
   const gpu = getGpu();
-  if (!gpu) return { supported: false, adapter: null };
+  if (!gpu) {
+    return fail(
+      'Trình duyệt này không có WebGPU (navigator.gpu không tồn tại). Hãy dùng Chrome hoặc Edge bản 113 trở lên; không dùng Simple Browser của VS Code hay trình duyệt nhúng.',
+    );
+  }
   try {
-    const adapter = await gpu.requestAdapter();
-    if (!adapter) return { supported: false, adapter: null };
+    // Thử ưu tiên GPU rời trước, rồi mặc định.
+    const adapter = (await gpu.requestAdapter({ powerPreference: 'high-performance' })) ?? (await gpu.requestAdapter());
+    if (!adapter) {
+      return fail(
+        'Trình duyệt có WebGPU nhưng không lấy được GPU (requestAdapter trả về null). Thường do tắt "Dùng tăng tốc phần cứng" trong cài đặt trình duyệt, GPU bị chặn, hoặc tiến trình GPU vừa bị reset (ví dụ sau khi nạp model nặng) — hãy mở chrome://gpu kiểm tra mục WebGPU, bật tăng tốc phần cứng, rồi khởi động lại trình duyệt.',
+      );
+    }
     const i = adapter.info;
     const name = [i?.vendor, i?.architecture, i?.description].filter(Boolean).join(' · ');
-    return { supported: true, adapter: name || null };
-  } catch {
-    return { supported: false, adapter: null };
+    return { supported: true, adapter: name || null, reason: null };
+  } catch (e) {
+    return fail(`Không khởi tạo được WebGPU: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 

@@ -221,7 +221,14 @@ export function AiSettingsPage() {
           type="warning"
           showIcon
           title="Trình duyệt không hỗ trợ WebGPU"
-          description="Không thể chạy model AI. Hãy dùng Chrome hoặc Edge bản mới (113 trở lên) trên máy có GPU. Bạn vẫn nhập hồ sơ thủ công bình thường; OCR ảnh vẫn dùng được."
+          description={
+            <>
+              <div data-testid="gpu-reason">{gpu.reason}</div>
+              <div style={{ marginTop: 4 }}>
+                Không thể chạy model AI. Bạn vẫn nhập hồ sơ thủ công bình thường; OCR ảnh vẫn dùng được.
+              </div>
+            </>
+          }
         />
       )}
 

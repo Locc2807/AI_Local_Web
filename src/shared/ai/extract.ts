@@ -174,9 +174,11 @@ export async function extractIntake(text: string, ctx: ExtractContext): Promise<
   if (!source) throw new Error('Chưa có văn bản để bóc tách.');
   const engine = requireEngine('extract');
   const started = performance.now();
-  let lastError = '';
+  const failures: string[] = [];
+  const modeName = ['ép schema', 'json_object'];
 
   for (let attempt = 0; attempt < 2; attempt++) {
+    let raw = '';
     try {
       await engine.resetChat();
       const res = await engine.chat.completions.create({
@@ -188,17 +190,23 @@ export async function extractIntake(text: string, ctx: ExtractContext): Promise<
             ? { type: 'json_object', schema: JSON.stringify(INTAKE_JSON_SCHEMA) }
             : { type: 'json_object' },
       });
-      const raw = res.choices[0]?.message?.content ?? '';
+      raw = res.choices[0]?.message?.content ?? '';
       const parsed = IntakeZ.safeParse(parseJson(raw));
       if (!parsed.success) {
-        lastError = 'Dữ liệu AI trả về không đúng cấu trúc.';
+        const issues = parsed.error.issues
+          .slice(0, 3)
+          .map((i) => `${i.path.join('.')}: ${i.message}`)
+          .join('; ');
+        failures.push(`Lần ${attempt + 1} (${modeName[attempt]}): sai cấu trúc — ${issues}. Model trả: ${raw.slice(0, 200)}`);
         continue;
       }
       const { data, warnings } = normalizeIntake(parsed.data, ctx, source);
       return { data, raw, warnings, elapsedMs: Math.round(performance.now() - started) };
     } catch (e) {
-      lastError = e instanceof Error ? e.message : String(e);
+      const msg = e instanceof Error ? e.message : String(e);
+      failures.push(`Lần ${attempt + 1} (${modeName[attempt]}): ${msg}${raw ? ` — Model trả: ${raw.slice(0, 200)}` : ''}`);
+      console.error(`[AI extract] lần ${attempt + 1} thất bại`, e);
     }
   }
-  throw new Error(`AI không trả về dữ liệu hợp lệ (${lastError}). Hãy thử lại hoặc nhập tay.`);
+  throw new Error(`AI không trả về dữ liệu hợp lệ. ${failures.join(' | ')}`);
 }
