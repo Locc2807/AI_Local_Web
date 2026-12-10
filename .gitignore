@@ -51,6 +51,9 @@ models/
 public/models/
 public/mlc-models/
 
+# Tài nguyên OCR sinh tự động từ node_modules (scripts/copy-ocr-assets.mjs)
+public/tesseract/
+
 # Claude Code / Cursor: cấu hình cục bộ cá nhân
 .claude/settings.local.json
 .claude/projects/

@@ -121,9 +121,12 @@ Chỉ gọi `getEngine` sau khi người dùng bấm "Tải model" (hoặc đã 
 ```ts
 import { z } from 'zod';
 
-const s = { type: ['string', 'null'] } as const;
-const arr = { type: ['array', 'null'], items: { type: 'string' } } as const;
-const num = { type: ['number', 'null'] } as const;
+// Dùng anyOf thay vì type: ['string','null'] — dạng anyOf được XGrammar hỗ trợ chắc chắn.
+// Mọi object phải có additionalProperties: false và liệt kê đủ khóa trong required (xem src/shared/ai/schemas.ts).
+const nullable = (inner: object) => ({ anyOf: [inner, { type: 'null' }] });
+const s = nullable({ type: 'string' });
+const arr = nullable({ type: 'array', items: { type: 'string' } });
+const num = nullable({ type: 'number' });
 
 export const INTAKE_JSON_SCHEMA = {
   type: 'object',
@@ -132,7 +135,7 @@ export const INTAKE_JSON_SCHEMA = {
       type: 'object',
       properties: {
         full_name: s, phone: s, date_of_birth: s,
-        gender: { enum: ['MALE', 'FEMALE', 'OTHER', null] },
+        gender: nullable({ type: 'string', enum: ['MALE', 'FEMALE', 'OTHER'] }),
         id_number: s, address: s, province: s,
         health_insurance_number: s, life_insurance_code: s,
       },
@@ -210,7 +213,10 @@ export async function extractIntake(text: string, ctx: { insurances: string; spe
 
 ## 3. OCR tiếng Việt trên trình duyệt — Tesseract.js (Task 2)
 
-**Bước 1 — Self-host dữ liệu ngôn ngữ:** đặt `vie.traineddata.gz` vào `public/tessdata/` (để chạy offline, không phụ thuộc CDN).
+**Bước 1 — Self-host mọi tài nguyên OCR** (tesseract.js 7 mặc định tải worker + lõi WASM từ jsDelivr, nên phải tự host mới chạy offline):
+- `public/tessdata/vie.traineddata.gz` (commit vào repo; lấy từ gói `@tesseract.js-data/vie`, bản `4.0.0_best_int`).
+- `public/tesseract/` gồm `worker.min.js` và 3 lõi `tesseract-core{,-simd,-relaxedsimd}-lstm.wasm.js`: sinh tự động từ `node_modules` bằng `scripts/copy-ocr-assets.mjs` (chạy trong `predev`/`prebuild`), thư mục này nằm trong `.gitignore`.
+- Phải truyền **URL tuyệt đối** (`window.location.origin + ...`) cho `workerPath`, `corePath`, `langPath` vì worker tạo từ Blob URL không hiểu đường dẫn tương đối.
 
 **Bước 2 — Worker dùng chung, tạo lười** (`ocr.ts`):
 
@@ -220,7 +226,9 @@ let worker: Promise<Worker> | null = null;
 
 function getOcr(onProgress?: (p: number) => void) {
   worker ??= createWorker('vie', 1, {
-    langPath: '/tessdata',
+    workerPath: `${location.origin}/tesseract/worker.min.js`,
+    corePath: `${location.origin}/tesseract`,   // thư mục: tự chọn lõi simd/relaxedsimd phù hợp
+    langPath: `${location.origin}/tessdata`,
     logger: (m) => { if (m.status === 'recognizing text') onProgress?.(m.progress); },
   });
   return worker;

@@ -92,7 +92,7 @@ Trường hồ sơ (`Patient`): `code`, `full_name`, `phone`, `date_of_birth`, `
 
 ### 5.1. Nguyên tắc
 
-1. **100% trình duyệt**: không `fetch` tới OpenAI/Anthropic/Google/… hay bất kỳ API suy luận nào. (Chỉ có tải *trọng số model* một lần từ CDN do WebLLM quản lý, sau đó chạy offline được; không dữ liệu bệnh nhân nào được gửi đi.)
+1. **100% trình duyệt**: không `fetch` tới OpenAI/Anthropic/Google/… hay bất kỳ API suy luận nào. (Chỉ có tải *tài nguyên model* một lần khi người dùng bấm "Tải model": trọng số từ `huggingface.co` và file WASM của model từ `raw.githubusercontent.com`, do WebLLM quản lý; sau đó chạy offline được. Các tài nguyên này không chứa dữ liệu bệnh nhân và không dữ liệu bệnh nhân nào được gửi đi. Worker + lõi WASM + dữ liệu `vie` của Tesseract được tự host trong `public/`, không tải từ CDN.)
 2. **Null-First**: thông tin không có trong văn bản/ảnh → `null`. Cấm suy đoán, cấm "điền cho đẹp", cấm bịa SĐT/CCCD/ngày sinh.
 3. **Human-in-the-loop**: AI chỉ *đề xuất*. Mọi giá trị AI điền vào form có thẻ "AI" và phải được người dùng rà soát; không bao giờ tự lưu.
 4. **Fail-soft**: không có WebGPU / model chưa tải / JSON hỏng → báo rõ trên giao diện, form vẫn nhập tay bình thường.
