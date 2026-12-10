@@ -1,0 +1,64 @@
+[
+  {
+    "code": "SITE01",
+    "name": "CSYT Medihome Quận 1",
+    "site_type": "HOSPITAL",
+    "province": "TP. Hồ Chí Minh",
+    "branches": [
+      {
+        "code": "SITE01-B01",
+        "name": "Chi nhánh Đa Kao",
+        "is_main": true
+      },
+      {
+        "code": "SITE01-B02",
+        "name": "Chi nhánh Bến Thành",
+        "is_main": false
+      }
+    ]
+  },
+  {
+    "code": "SITE02",
+    "name": "CSYT Medihome Cầu Giấy",
+    "site_type": "CLINIC",
+    "province": "Hà Nội",
+    "branches": [
+      {
+        "code": "SITE02-B01",
+        "name": "Chi nhánh Dịch Vọng",
+        "is_main": true
+      },
+      {
+        "code": "SITE02-B02",
+        "name": "Chi nhánh Mai Dịch",
+        "is_main": false
+      }
+    ]
+  },
+  {
+    "code": "SITE03",
+    "name": "CSYT Medihome Hải Châu",
+    "site_type": "CLINIC",
+    "province": "Đà Nẵng",
+    "branches": [
+      {
+        "code": "SITE03-B01",
+        "name": "Chi nhánh Hải Châu",
+        "is_main": true
+      }
+    ]
+  },
+  {
+    "code": "SITE04",
+    "name": "CSYT Bảo hiểm Sức Khỏe Việt",
+    "site_type": "INSURANCE",
+    "province": "TP. Hồ Chí Minh",
+    "branches": [
+      {
+        "code": "SITE04-B01",
+        "name": "Chi nhánh Trung tâm",
+        "is_main": true
+      }
+    ]
+  }
+]

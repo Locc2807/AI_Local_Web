@@ -1,0 +1,50 @@
+[
+  {
+    "code": "NOI_TQ",
+    "name_vi": "Nội tổng quát"
+  },
+  {
+    "code": "NHI",
+    "name_vi": "Nhi khoa"
+  },
+  {
+    "code": "TIM_MACH",
+    "name_vi": "Tim mạch"
+  },
+  {
+    "code": "DA_LIEU",
+    "name_vi": "Da liễu"
+  },
+  {
+    "code": "TMH",
+    "name_vi": "Tai Mũi Họng"
+  },
+  {
+    "code": "RHM",
+    "name_vi": "Răng Hàm Mặt"
+  },
+  {
+    "code": "MAT",
+    "name_vi": "Mắt"
+  },
+  {
+    "code": "SAN_PHU",
+    "name_vi": "Sản phụ khoa"
+  },
+  {
+    "code": "CHINH_HINH",
+    "name_vi": "Cơ xương khớp"
+  },
+  {
+    "code": "THAN_KINH",
+    "name_vi": "Thần kinh"
+  },
+  {
+    "code": "TIEU_HOA",
+    "name_vi": "Tiêu hóa"
+  },
+  {
+    "code": "HO_HAP",
+    "name_vi": "Hô hấp"
+  }
+]

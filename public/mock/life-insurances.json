@@ -1,0 +1,44 @@
+[
+  {
+    "code": "BH-SV-CB",
+    "name": "Sao Việt Cơ bản",
+    "provider": "Bảo hiểm Sao Việt",
+    "type": "Cơ bản"
+  },
+  {
+    "code": "BH-SV-TC",
+    "name": "Sao Việt Tiêu chuẩn",
+    "provider": "Bảo hiểm Sao Việt",
+    "type": "Tiêu chuẩn"
+  },
+  {
+    "code": "BH-AT-NT",
+    "name": "An Tâm Nội trú",
+    "provider": "An Tâm Life",
+    "type": "Nội trú"
+  },
+  {
+    "code": "BH-AT-NGT",
+    "name": "An Tâm Ngoại trú",
+    "provider": "An Tâm Life",
+    "type": "Ngoại trú"
+  },
+  {
+    "code": "BH-HB-CC",
+    "name": "Hòa Bình Cao cấp",
+    "provider": "Hòa Bình Insurance",
+    "type": "Cao cấp"
+  },
+  {
+    "code": "BH-PL-TC",
+    "name": "Phúc Lộc Tiêu chuẩn",
+    "provider": "Phúc Lộc Care",
+    "type": "Tiêu chuẩn"
+  },
+  {
+    "code": "BH-DN-GD",
+    "name": "Đại Nam Gia đình",
+    "provider": "Đại Nam Assurance",
+    "type": "Gia đình"
+  }
+]
