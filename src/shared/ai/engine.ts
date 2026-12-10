@@ -18,7 +18,7 @@ export const MODELS: Record<ModelRole, { id: string; label: string; purpose: str
   ghost: {
     id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
     label: 'Qwen2.5 0.5B Instruct',
-    purpose: 'Gợi ý chữ mờ khi gõ (Ghost Text)',
+    purpose: 'Gợi ý chữ mờ khi gõ (Ghost Text); cũng dùng cho bóc tách ở "Chế độ máy yếu"',
   },
 };
 
@@ -59,7 +59,7 @@ interface GpuAdapterLike {
   info?: { vendor?: string; architecture?: string; description?: string };
 }
 interface GpuLike {
-  requestAdapter(options?: { powerPreference?: 'low-power' | 'high-performance' }): Promise<GpuAdapterLike | null>;
+  requestAdapter(): Promise<GpuAdapterLike | null>;
 }
 const getGpu = () => (navigator as unknown as { gpu?: GpuLike }).gpu;
 
@@ -88,8 +88,7 @@ export async function detectWebGPU(): Promise<GpuInfo> {
     );
   }
   try {
-    // Thử ưu tiên GPU rời trước, rồi mặc định.
-    const adapter = (await gpu.requestAdapter({ powerPreference: 'high-performance' })) ?? (await gpu.requestAdapter());
+    const adapter = await gpu.requestAdapter();
     if (!adapter) {
       return fail(
         'Trình duyệt có WebGPU nhưng không lấy được GPU (requestAdapter trả về null). Thường do tắt "Dùng tăng tốc phần cứng" trong cài đặt trình duyệt, GPU bị chặn, hoặc tiến trình GPU vừa bị reset (ví dụ sau khi nạp model nặng) — hãy mở chrome://gpu kiểm tra mục WebGPU, bật tăng tốc phần cứng, rồi khởi động lại trình duyệt.',
@@ -139,15 +138,27 @@ export function loadModel(role: ModelRole): Promise<void> {
   const p = CreateWebWorkerMLCEngine(worker, MODELS[role].id, {
     initProgressCallback: (r) => setStatus(role, { progress: r.progress, text: r.text }),
   })
-    .then((engine) => {
+    .then(async (engine) => {
+      // Lệnh sinh đầu tiên biên dịch shader rất nặng và hay làm GPU tích hợp mất thiết bị.
+      // Chạy một lệnh khởi động nhỏ ngay đây để lỗi (nếu có) hiện sớm và model chỉ "Sẵn sàng" khi đã chạy được thật.
+      setStatus(role, { progress: 1, text: 'Đang khởi động GPU (lần đầu có thể mất vài chục giây)…' });
+      await engine.chat.completions.create({
+        messages: [{ role: 'user', content: 'Xin chào' }],
+        temperature: 0,
+        max_tokens: 2,
+      });
+      await engine.resetChat();
       engines.set(role, { engine, worker });
       setStatus(role, { state: 'ready', progress: 1, text: '' });
     })
     .catch((e: unknown) => {
       worker.terminate();
-      const error = e instanceof Error ? e.message : String(e);
+      const detail = errorText(e);
+      const error = isGpuLostError(detail)
+        ? `GPU bị mất khi khởi động model (thường do thiếu bộ nhớ GPU). Hãy thử lại; nếu vẫn lỗi, dùng model nhỏ hơn (Chế độ máy yếu) hoặc máy có GPU mạnh hơn. Chi tiết: ${detail.slice(0, 120)}`
+        : detail;
       setStatus(role, { state: 'error', error, text: '' });
-      throw e;
+      throw new Error(error);
     })
     .finally(() => inflight.delete(role));
   inflight.set(role, p);
@@ -189,3 +200,33 @@ export async function removeModel(role: ModelRole): Promise<void> {
 }
 
 export const allRoles = ROLES;
+
+/** Chuyển lỗi bất kỳ (kể cả giá trị không phải Error) thành chuỗi đọc được. */
+export function errorText(e: unknown): string {
+  if (e instanceof Error) return e.name && e.name !== 'Error' ? `${e.name}: ${e.message}` : e.message;
+  if (typeof e === 'string') return e;
+  try {
+    return JSON.stringify(e) ?? String(e);
+  } catch {
+    return String(e);
+  }
+}
+
+/** Lỗi do GPU mất thiết bị / hết bộ nhớ (thường gặp với GPU tích hợp khi chạy model lớn). */
+export const isGpuLostError = (message: string) =>
+  /device was lost|insufficient memory|GPUDeviceLost|GPUPipelineError|Invalid ShaderModule|deleted object|ModelNotLoaded|out of memory/i.test(
+    message,
+  );
+
+/**
+ * Khi GPU bị mất giữa chừng, engine không dùng lại được. Gỡ engine và đánh dấu lỗi
+ * để giao diện yêu cầu nạp lại thay vì để các lần gọi sau lỗi dây chuyền.
+ */
+export function markEngineFailed(role: ModelRole, error: string): void {
+  const e = engines.get(role);
+  if (e) {
+    e.worker.terminate();
+    engines.delete(role);
+  }
+  setStatus(role, { state: 'error', progress: 0, text: '', error });
+}

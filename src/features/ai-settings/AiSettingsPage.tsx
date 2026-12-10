@@ -39,7 +39,7 @@ import {
   type ModelRole,
   type ModelState,
 } from '../../shared/ai/engine';
-import { extractIntake, type ExtractResult } from '../../shared/ai/extract';
+import { LITE_MAX_CHARS, extractIntake, extractRole, type ExtractResult } from '../../shared/ai/extract';
 import { OCR_LANG, ocrImage, type OcrResult } from '../../shared/ai/ocr';
 import { setAiSettings, useAiSettings } from '../../shared/ai/ai-settings';
 import { fmtEmpty } from '../../shared/format';
@@ -145,7 +145,9 @@ function ModelCard({ role, gpuOk }: { role: ModelRole; gpuOk: boolean }) {
 export function AiSettingsPage() {
   const { message } = App.useApp();
   const settings = useAiSettings();
-  const extractStatus = useModelStatus('extract');
+  const extractMode = settings.liteMode ? 'lite' : 'standard';
+  const extractModelRole = extractRole(extractMode);
+  const extractStatus = useModelStatus(extractModelRole);
   const [gpu, setGpu] = useState<GpuInfo | null>(null);
 
   const insurances = useQuery({ queryKey: ['life-insurances'], queryFn: listLifeInsurances });
@@ -176,7 +178,9 @@ export function AiSettingsPage() {
     setExtractError(null);
     setResult(null);
     try {
-      setResult(await extractIntake(text, { insurances: insurances.data, specializations: specializations.data }));
+      setResult(
+        await extractIntake(text, { insurances: insurances.data, specializations: specializations.data }, extractMode),
+      );
     } catch (e) {
       setExtractError(e instanceof Error ? e.message : 'Lỗi không xác định');
     } finally {
@@ -251,6 +255,20 @@ export function AiSettingsPage() {
             />
             <Typography.Text type="secondary" style={{ marginLeft: 12 }}>
               Dùng ở các ô văn bản dài trong màn Hồ sơ cá nhân; cần model 0.5B sẵn sàng.
+            </Typography.Text>
+          </Descriptions.Item>
+          <Descriptions.Item label="Chế độ máy yếu">
+            <Switch
+              checked={settings.liteMode}
+              onChange={(v) => setAiSettings({ liteMode: v })}
+              checkedChildren="Bật"
+              unCheckedChildren="Tắt"
+              data-testid="lite-switch"
+            />
+            <Typography.Text type="secondary" style={{ marginLeft: 12 }}>
+              Bóc tách bằng model 0.5B thay vì 1.5B, cho GPU tích hợp không đủ bộ nhớ. Chỉ xử lý văn bản ngắn (tối đa{' '}
+              {LITE_MAX_CHARS} ký tự; dài hơn chỉ nhận dạng các số SĐT/CCCD/BHYT/ngày sinh) và kém chính xác — luôn rà
+              soát kỹ kết quả.
             </Typography.Text>
           </Descriptions.Item>
           <Descriptions.Item label="Ngôn ngữ OCR">
@@ -354,13 +372,28 @@ export function AiSettingsPage() {
                 Bóc tách
               </Button>
               {extractStatus.state !== 'ready' && (
-                <Typography.Text type="secondary">Cần tải model 1.5B trước.</Typography.Text>
+                <Typography.Text type="secondary">
+                  Cần tải model {extractMode === 'lite' ? '0.5B (chế độ máy yếu)' : '1.5B'} trước.
+                </Typography.Text>
               )}
             </Space>
             {extractError && <Alert type="error" showIcon title={extractError} style={{ marginTop: 8 }} />}
             {result && (
               <div style={{ marginTop: 8 }} data-testid="extract-result">
-                <Typography.Text type="secondary">Thời gian suy luận: {result.elapsedMs} ms</Typography.Text>
+                <Space>
+                  <Tag color={result.mode === 'lite' ? 'orange' : 'blue'} data-testid="extract-mode-tag">
+                    {result.mode === 'lite' ? 'Chế độ máy yếu' : 'Chế độ chuẩn'} · {result.modelLabel}
+                  </Tag>
+                  <Typography.Text type="secondary">Thời gian suy luận: {Math.round(result.elapsedMs / 1000)} giây</Typography.Text>
+                </Space>
+                {result.mode === 'lite' && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    style={{ margin: '8px 0' }}
+                    title="Model nhỏ có thể sai tên, giới tính hoặc bỏ sót thông tin. Hãy rà soát từng trường."
+                  />
+                )}
                 {result.warnings.length > 0 && (
                   <Alert
                     type="warning"

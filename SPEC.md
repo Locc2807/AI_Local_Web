@@ -34,11 +34,14 @@ Không thêm: Redux, axios, backend framework, SDK AI đám mây. Thêm thư vi�
 
 | Vai trò | Model ID (WebLLM) | Cấu hình |
 |---|---|---|
-| Bóc tách JSON 2 luồng | `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` | `temperature: 0`, `response_format` ép schema, `max_tokens ≈ 900` |
+| Bóc tách JSON 2 luồng | `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` | `temperature: 0`, `response_format` ép schema, `max_tokens ≈ 600` |
+| Bóc tách — **Chế độ máy yếu** (tùy chọn) | `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (dùng chung với Ghost Text) | Prompt tối giản; chỉ văn bản ≤ 100 ký tự, dài hơn chỉ nhận dạng số bằng regex; xem ghi chú bên dưới |
 | Gợi ý chữ mờ (Inline Autocomplete) | `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` | `temperature: 0.2`, `max_tokens ≤ 24`, stop `"\n"`, hủy được (abort) |
 | OCR CCCD / thẻ BHYT | Tesseract `vie` | Self-host `public/tessdata/vie.traineddata.gz` (`langPath`) |
 
-Hai engine tách riêng; engine 0.5B chỉ nạp khi người dùng bật Ghost Text. Không nạp model khi chưa bấm "Tải model" ở `/ai-settings` (tránh tải ngầm hàng trăm MB).
+Hai engine tách riêng; engine 0.5B chỉ nạp khi người dùng bật Ghost Text hoặc Chế độ máy yếu. Không nạp model khi chưa bấm "Tải model" ở `/ai-settings` (tránh tải ngầm hàng trăm MB).
+
+**Chế độ máy yếu (giới hạn phần cứng đã đo).** Trên Intel UHD 620 (GPU tích hợp, driver 2020, Chrome 158) model 1.5B làm mất thiết bị GPU (`Device was lost`) ngay cả với lệnh sinh đơn giản không schema. Model 0.5B chạy được nhưng prompt dài làm mất GPU (≈100 token chạy được, ≈150 token trở lên lỗi; kích thước khối prefill nằm cứng trong file WASM của model nên không chỉnh được) và GPU này còn lỗi ngẫu nhiên. Vì vậy chế độ này: (1) dùng prompt tối giản không ví dụ mẫu, không liệt kê mã danh mục; (2) chỉ gọi AI khi văn bản ≤ 100 ký tự, dài hơn thì chỉ nhận dạng SĐT/CCCD/BHYT/ngày sinh bằng regex (ghi chú "không phải AI"); (3) bổ sung SĐT/CCCD/BHYT/ngày sinh bằng regex khi model bỏ sót; (4) hậu kiểm Null-First chặt hơn cho cả hai chế độ (bỏ chuỗi giữ chỗ như "Unknown"/"N/A", họ tên không có trong văn bản, giới tính không có dấu hiệu rõ). Kết quả vẫn kém hơn 1.5B (sai/ngoại ngữ ở triệu chứng, bỏ sót tên…), nên luôn phải rà soát. Sau khi nạp, app chạy một lệnh khởi động nhỏ rồi mới báo "Sẵn sàng"; mất GPU giữa chừng thì tự nạp lại và thử lại một lần.
 
 ## 3. Cấu trúc thư mục
 

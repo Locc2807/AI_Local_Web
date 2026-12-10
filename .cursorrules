@@ -9,7 +9,7 @@ Khi quy tắc ở đây mâu thuẫn với yêu cầu tiện tay trong lúc code
 2. **Không gọi API AI đám mây** (OpenAI, Anthropic, Gemini, Azure, HuggingFace Inference, Ollama từ xa…). AI chạy **100% trong trình duyệt**: `@mlc-ai/web-llm` (WebGPU) + `tesseract.js` (WASM). Không đưa API key vào code/`.env`.
 3. **Không gửi dữ liệu bệnh nhân ra ngoài** (không analytics, không telemetry, không log lên server). Dữ liệu mẫu phải hư cấu, không dùng dữ liệu người thật.
 4. **Tech stack cố định:** Vite + React + TypeScript (strict) + Ant Design + TanStack Router + TanStack Query (+ zod). Thêm thư viện khác → hỏi trước.
-5. Model cố định: `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (bóc tách JSON), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Ghost Text), Tesseract `vie` (OCR). Không tự đổi model.
+5. Model cố định: `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (bóc tách JSON), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Ghost Text), Tesseract `vie` (OCR). Không tự đổi model. Ngoại lệ đã được người dùng duyệt: **"Chế độ máy yếu"** (công tắc ở `/ai-settings`) cho bóc tách dùng model 0.5B thay cho 1.5B trên GPU tích hợp không đủ sức chạy 1.5B; chế độ mặc định vẫn là 1.5B.
 6. Chỉ làm đúng Task đang được giao (Task 0 → 3 trong `SPEC.md`). Không làm lấn, không dựng màn ngoài `/patients` và `/ai-settings`.
 
 ## 2. Luật giao diện 365 Medihome v3 (từ `NGHIEP-VU.md` mục 7)
