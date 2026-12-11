@@ -137,8 +137,10 @@ export function judgeField(kind: Kind, expectedRaw: Value, actualRaw: Value): Ve
     const e = Array.isArray(expected) ? expected : [String(expected)];
     const a = Array.isArray(actual) ? actual : [String(actual)];
     if (e.length === 0 || a.length === 0) return e.length === a.length ? 'ok' : 'wrong'; // [] so với danh sách có phần tử
-    const hit = e.filter((x) => a.some((y) => loose(x, y))).length;
-    const extra = a.filter((y) => !e.some((x) => loose(x, y))).length;
+    // Mục danh sách phải khớp nguyên (không phân biệt dấu/hoa thường): "đau đầu" KHÁC "đau đầu gối".
+    const same = (x: string, y: string) => fold(x) === fold(y);
+    const hit = e.filter((x) => a.some((y) => same(x, y))).length;
+    const extra = a.filter((y) => !e.some((x) => same(x, y))).length;
     if (hit === e.length && extra === 0) return 'ok';
     return hit > 0 ? 'partial' : 'wrong';
   }

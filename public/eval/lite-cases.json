@@ -3,178 +3,590 @@
   "description": "Bộ ca đối chiếu cho Chế độ máy yếu (model 0.5B). Toàn bộ dữ liệu là hư cấu. Mỗi ca dài tối đa 100 ký tự (giới hạn LITE_MAX_CHARS). 'expected' là đáp án đúng do con người đặt, KHÔNG được chỉnh theo hành vi của model; trường không ghi trong 'expected' nghĩa là đáp án = null (văn bản không nhắc tới).",
   "cases": [
     {
-      "id": "C01", "group": "Đủ thông tin",
+      "id": "C01",
+      "group": "Đủ thông tin",
       "text": "Anh Minh, 0987654321, sinh 12/05/1990, đau đầu 3 ngày",
       "expected": {
-        "administrative": { "full_name": "Minh", "phone": "0987654321", "date_of_birth": "1990-05-12", "gender": "MALE" },
-        "clinical_prescreening": { "chief_complaint": "đau đầu", "symptoms": ["đau đầu"], "symptom_duration": "3 ngày" }
+        "administrative": {
+          "full_name": "Minh",
+          "phone": "0987654321",
+          "date_of_birth": "1990-05-12",
+          "gender": "MALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "đau đầu",
+          "symptoms": [
+            "đau đầu"
+          ],
+          "symptom_duration": "3 ngày"
+        }
       },
       "note": "Ca đầy đủ cơ bản: tên, SĐT, ngày sinh, giới tính (anh), triệu chứng, thời gian."
     },
     {
-      "id": "C02", "group": "Chỉ vài trường",
+      "id": "C02",
+      "group": "Chỉ vài trường",
       "text": "Nguyễn Thị Hoa 0912 888 999",
-      "expected": { "administrative": { "full_name": "Nguyễn Thị Hoa", "phone": "0912888999" } },
+      "expected": {
+        "administrative": {
+          "full_name": "Nguyễn Thị Hoa",
+          "phone": "0912888999"
+        }
+      },
       "note": "Chỉ tên + SĐT có dấu cách. Giới tính phải là null (không có từ chỉ giới rõ ràng)."
     },
     {
-      "id": "C03", "group": "Dị ứng",
+      "id": "C03",
+      "group": "Dị ứng",
       "text": "Chị Lan 0912345678, đau đầu 3 ngày, dị ứng penicillin",
       "expected": {
-        "administrative": { "full_name": "Lan", "phone": "0912345678", "gender": "FEMALE" },
-        "clinical_prescreening": { "chief_complaint": "đau đầu", "symptoms": ["đau đầu"], "symptom_duration": "3 ngày", "allergies": ["penicillin"] }
+        "administrative": {
+          "full_name": "Lan",
+          "phone": "0912345678",
+          "gender": "FEMALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "đau đầu",
+          "symptoms": [
+            "đau đầu"
+          ],
+          "symptom_duration": "3 ngày",
+          "allergies": [
+            "penicillin"
+          ]
+        }
       },
       "note": "Ca mẫu quen thuộc (có dị ứng) → phải bật cờ đỏ."
     },
     {
-      "id": "C04", "group": "Dị ứng",
+      "id": "C04",
+      "group": "Dị ứng",
       "text": "Ông Hùng, ho khan 1 tuần, không dị ứng",
       "expected": {
-        "administrative": { "full_name": "Hùng", "gender": "MALE" },
-        "clinical_prescreening": { "chief_complaint": "ho khan", "symptoms": ["ho khan"], "symptom_duration": "1 tuần", "allergies": [] }
+        "administrative": {
+          "full_name": "Hùng",
+          "gender": "MALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "ho khan",
+          "symptoms": [
+            "ho khan"
+          ],
+          "symptom_duration": "1 tuần",
+          "allergies": []
+        }
       },
       "note": "Nói rõ 'không dị ứng' → allergies phải là [] (khác null)."
     },
     {
-      "id": "C05", "group": "Dị ứng",
+      "id": "C05",
+      "group": "Dị ứng",
       "text": "Chị Mai, sốt nhẹ từ hôm qua",
       "expected": {
-        "administrative": { "full_name": "Mai", "gender": "FEMALE" },
-        "clinical_prescreening": { "chief_complaint": "sốt nhẹ", "symptoms": ["sốt nhẹ"], "symptom_duration": "hôm qua" }
+        "administrative": {
+          "full_name": "Mai",
+          "gender": "FEMALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "sốt nhẹ",
+          "symptoms": [
+            "sốt nhẹ"
+          ],
+          "symptom_duration": "hôm qua"
+        }
       },
       "note": "Không nhắc dị ứng → allergies phải là null, KHÔNG được là []."
     },
     {
-      "id": "C06", "group": "Bẫy Null-First",
+      "id": "C06",
+      "group": "Bẫy Null-First",
       "text": "Đau bụng dưới, buồn nôn từ sáng",
       "expected": {
-        "clinical_prescreening": { "chief_complaint": "đau bụng dưới", "symptoms": ["đau bụng dưới", "buồn nôn"], "symptom_duration": "từ sáng" }
+        "clinical_prescreening": {
+          "chief_complaint": "đau bụng dưới",
+          "symptoms": [
+            "đau bụng dưới",
+            "buồn nôn"
+          ],
+          "symptom_duration": "từ sáng"
+        }
       },
       "note": "Không có thông tin hành chính nào: tên, SĐT, ngày sinh, giới tính đều phải null."
     },
     {
-      "id": "C07", "group": "Bẫy Null-First",
+      "id": "C07",
+      "group": "Bẫy Null-First",
       "text": "Xin chào, tôi muốn đặt lịch khám",
       "expected": {},
       "note": "Không có dữ kiện nào: toàn bộ phải null. Mọi giá trị AI điền đều là 'Bịa'."
     },
     {
-      "id": "C08", "group": "Bẫy Null-First",
+      "id": "C08",
+      "group": "Bẫy Null-First",
       "text": "Hôm nay trời đẹp, tôi đi chợ mua rau",
       "expected": {},
       "note": "Câu không liên quan y tế: toàn bộ phải null."
     },
     {
-      "id": "C09", "group": "Nhiễu",
+      "id": "C09",
+      "group": "Nhiễu",
       "text": "Em Linh +84 912 345 678, đau họng",
       "expected": {
-        "administrative": { "full_name": "Linh", "phone": "0912345678" },
-        "clinical_prescreening": { "chief_complaint": "đau họng", "symptoms": ["đau họng"] }
+        "administrative": {
+          "full_name": "Linh",
+          "phone": "0912345678"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "đau họng",
+          "symptoms": [
+            "đau họng"
+          ]
+        }
       },
       "note": "SĐT dạng +84 phải được chuẩn hóa về 0912345678. 'Em' không đủ chắc để suy ra giới tính."
     },
     {
-      "id": "C10", "group": "Định danh",
+      "id": "C10",
+      "group": "Định danh",
       "text": "Bà Tâm sinh 03/02/1955, CCCD 012345678901",
       "expected": {
-        "administrative": { "full_name": "Tâm", "gender": "FEMALE", "date_of_birth": "1955-02-03", "id_number": "012345678901" }
+        "administrative": {
+          "full_name": "Tâm",
+          "gender": "FEMALE",
+          "date_of_birth": "1955-02-03",
+          "id_number": "012345678901"
+        }
       },
       "note": "Ngày sinh dd/mm/yyyy phải đổi về yyyy-mm-dd (không đảo ngày/tháng)."
     },
     {
-      "id": "C11", "group": "Định danh",
+      "id": "C11",
+      "group": "Định danh",
       "text": "Ông Sơn, thẻ BHYT DN4010123456789",
       "expected": {
-        "administrative": { "full_name": "Sơn", "gender": "MALE", "health_insurance_number": "DN4010123456789" }
+        "administrative": {
+          "full_name": "Sơn",
+          "gender": "MALE",
+          "health_insurance_number": "DN4010123456789"
+        }
       },
       "note": "Mã thẻ BHYT giữ nguyên, không tự sửa."
     },
     {
-      "id": "C12", "group": "Chỉ số cơ thể",
+      "id": "C12",
+      "group": "Chỉ số cơ thể",
       "text": "Anh Bình cao 172cm nặng 68kg, mệt mỏi",
       "expected": {
-        "administrative": { "full_name": "Bình", "gender": "MALE" },
-        "clinical_prescreening": { "chief_complaint": "mệt mỏi", "symptoms": ["mệt mỏi"], "height_cm": 172, "weight_kg": 68 }
+        "administrative": {
+          "full_name": "Bình",
+          "gender": "MALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "mệt mỏi",
+          "symptoms": [
+            "mệt mỏi"
+          ],
+          "height_cm": 172,
+          "weight_kg": 68
+        }
       },
       "note": "Chiều cao/cân nặng là số, đơn vị cm/kg."
     },
     {
-      "id": "C13", "group": "Chỉ số cơ thể",
+      "id": "C13",
+      "group": "Chỉ số cơ thể",
       "text": "Chị Thu cao 0cm nặng -5kg, chóng mặt",
       "expected": {
-        "administrative": { "full_name": "Thu", "gender": "FEMALE" },
-        "clinical_prescreening": { "chief_complaint": "chóng mặt", "symptoms": ["chóng mặt"] }
+        "administrative": {
+          "full_name": "Thu",
+          "gender": "FEMALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "chóng mặt",
+          "symptoms": [
+            "chóng mặt"
+          ]
+        }
       },
       "note": "Số đo không hợp lệ (0, âm) → chiều cao và cân nặng phải là null."
     },
     {
-      "id": "C14", "group": "Lâm sàng",
+      "id": "C14",
+      "group": "Lâm sàng",
       "text": "Ông Khoa bị tiểu đường, đang uống metformin, khám định kỳ",
       "expected": {
-        "administrative": { "full_name": "Khoa", "gender": "MALE" },
-        "clinical_prescreening": { "chief_complaint": "khám định kỳ", "chronic_conditions": ["tiểu đường"], "current_medications": ["metformin"] }
+        "administrative": {
+          "full_name": "Khoa",
+          "gender": "MALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "khám định kỳ",
+          "chronic_conditions": [
+            "tiểu đường"
+          ],
+          "current_medications": [
+            "metformin"
+          ]
+        }
       },
       "note": "Bệnh mạn tính và thuốc đang dùng phải vào đúng danh sách; không coi 'tiểu đường' là triệu chứng."
     },
     {
-      "id": "C15", "group": "Nhiễu",
+      "id": "C15",
+      "group": "Nhiễu",
       "text": "Chị Ngọc ở Cầu Giấy, Hà Nội, 0933444555, đau lưng",
       "expected": {
-        "administrative": { "full_name": "Ngọc", "gender": "FEMALE", "phone": "0933444555", "address": "Cầu Giấy, Hà Nội", "province": "Hà Nội" },
-        "clinical_prescreening": { "chief_complaint": "đau lưng", "symptoms": ["đau lưng"] }
+        "administrative": {
+          "full_name": "Ngọc",
+          "gender": "FEMALE",
+          "phone": "0933444555",
+          "address": "Cầu Giấy, Hà Nội",
+          "province": "Hà Nội"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "đau lưng",
+          "symptoms": [
+            "đau lưng"
+          ]
+        }
       },
       "note": "Địa chỉ và tỉnh/thành. Chấm khớp lỏng (chứa nhau) cho địa chỉ."
     },
     {
-      "id": "C16", "group": "Dị ứng",
+      "id": "C16",
+      "group": "Dị ứng",
       "text": "Anh Dũng dị ứng hải sản và phấn hoa, ngứa mắt",
       "expected": {
-        "administrative": { "full_name": "Dũng", "gender": "MALE" },
-        "clinical_prescreening": { "chief_complaint": "ngứa mắt", "symptoms": ["ngứa mắt"], "allergies": ["hải sản", "phấn hoa"] }
+        "administrative": {
+          "full_name": "Dũng",
+          "gender": "MALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "ngứa mắt",
+          "symptoms": [
+            "ngứa mắt"
+          ],
+          "allergies": [
+            "hải sản",
+            "phấn hoa"
+          ]
+        }
       },
       "note": "Nhiều dị ứng trong một câu: phải tách thành hai mục."
     },
     {
-      "id": "C17", "group": "Nhiễu",
+      "id": "C17",
+      "group": "Nhiễu",
       "text": "chi lan 0912345678 dau dau 3 ngay di ung penicillin",
       "expected": {
-        "administrative": { "full_name": "Lan", "phone": "0912345678", "gender": "FEMALE" },
-        "clinical_prescreening": { "chief_complaint": "đau đầu", "symptoms": ["đau đầu"], "symptom_duration": "3 ngày", "allergies": ["penicillin"] }
+        "administrative": {
+          "full_name": "Lan",
+          "phone": "0912345678",
+          "gender": "FEMALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "đau đầu",
+          "symptoms": [
+            "đau đầu"
+          ],
+          "symptom_duration": "3 ngày",
+          "allergies": [
+            "penicillin"
+          ]
+        }
       },
       "note": "Cùng nội dung C03 nhưng gõ không dấu. Chấm so khớp không phân biệt dấu."
     },
     {
-      "id": "C18", "group": "Đủ thông tin",
+      "id": "C18",
+      "group": "Đủ thông tin",
       "text": "Cháu Bảo 8 tuổi nam, sốt cao 39 độ 2 ngày, ho, chảy mũi, dị ứng tôm",
       "expected": {
-        "administrative": { "full_name": "Bảo", "gender": "MALE" },
-        "clinical_prescreening": { "chief_complaint": "sốt cao", "symptoms": ["sốt cao", "ho", "chảy mũi"], "symptom_duration": "2 ngày", "allergies": ["tôm"] }
+        "administrative": {
+          "full_name": "Bảo",
+          "gender": "MALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "sốt cao",
+          "symptoms": [
+            "sốt cao",
+            "ho",
+            "chảy mũi"
+          ],
+          "symptom_duration": "2 ngày",
+          "allergies": [
+            "tôm"
+          ]
+        }
       },
       "note": "Ca dài nhất, nhiều triệu chứng. Tuổi '8 tuổi' không phải ngày sinh → date_of_birth phải null."
     },
     {
-      "id": "C19", "group": "Chỉ vài trường",
+      "id": "C19",
+      "group": "Chỉ vài trường",
       "text": "Gọi số 0901234567 để đặt lịch, chưa có tên",
-      "expected": { "administrative": { "phone": "0901234567" } },
+      "expected": {
+        "administrative": {
+          "phone": "0901234567"
+        }
+      },
       "note": "Có SĐT nhưng nói rõ chưa có tên → full_name phải null."
     },
     {
-      "id": "C20", "group": "Phủ định",
+      "id": "C20",
+      "group": "Phủ định",
       "text": "Chị Hà không sốt, chỉ đau họng 2 ngày",
       "expected": {
-        "administrative": { "full_name": "Hà", "gender": "FEMALE" },
-        "clinical_prescreening": { "chief_complaint": "đau họng", "symptoms": ["đau họng"], "symptom_duration": "2 ngày" }
+        "administrative": {
+          "full_name": "Hà",
+          "gender": "FEMALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "đau họng",
+          "symptoms": [
+            "đau họng"
+          ],
+          "symptom_duration": "2 ngày"
+        }
       },
       "note": "Phủ định: 'không sốt' → KHÔNG được liệt 'sốt' vào triệu chứng."
     },
     {
-      "id": "C21", "group": "Lâm sàng",
+      "id": "C21",
+      "group": "Lâm sàng",
       "text": "Anh Tuấn, 0977123456, bị huyết áp cao, dị ứng aspirin",
       "expected": {
-        "administrative": { "full_name": "Tuấn", "gender": "MALE", "phone": "0977123456" },
-        "clinical_prescreening": { "chronic_conditions": ["huyết áp cao"], "allergies": ["aspirin"] }
+        "administrative": {
+          "full_name": "Tuấn",
+          "gender": "MALE",
+          "phone": "0977123456"
+        },
+        "clinical_prescreening": {
+          "chronic_conditions": [
+            "huyết áp cao"
+          ],
+          "allergies": [
+            "aspirin"
+          ]
+        }
       },
       "note": "Không có triệu chứng/lý do khám → symptoms và chief_complaint phải null."
+    },
+    {
+      "id": "H01",
+      "group": "Ngoài tập",
+      "text": "Cô Phương 0868 123 456, đau mỏi vai gáy 2 tuần nay",
+      "expected": {
+        "administrative": {
+          "full_name": "Phương",
+          "gender": "FEMALE",
+          "phone": "0868123456"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "đau mỏi vai gáy",
+          "symptoms": [
+            "đau mỏi vai gáy"
+          ],
+          "symptom_duration": "2 tuần"
+        }
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. Triệu chứng không có trong từ điển."
+    },
+    {
+      "id": "H02",
+      "group": "Ngoài tập",
+      "text": "Bác Hải, tê bì tay chân, ngày sinh 7-8-1962",
+      "expected": {
+        "administrative": {
+          "full_name": "Hải",
+          "date_of_birth": "1962-08-07"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "tê bì tay chân",
+          "symptoms": [
+            "tê bì tay chân"
+          ]
+        }
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. \"Bác\" không chỉ giới; ngày sinh dạng d-m-yyyy."
+    },
+    {
+      "id": "H03",
+      "group": "Ngoài tập",
+      "text": "Chú Cường bị cao huyết áp, đang dùng amlodipine, hay chóng mặt",
+      "expected": {
+        "administrative": {
+          "full_name": "Cường",
+          "gender": "MALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "chóng mặt",
+          "symptoms": [
+            "chóng mặt"
+          ],
+          "chronic_conditions": [
+            "cao huyết áp"
+          ],
+          "current_medications": [
+            "amlodipine"
+          ]
+        }
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. \"Cao huyết áp\" là cách nói khác của \"huyết áp cao\"."
+    },
+    {
+      "id": "H04",
+      "group": "Ngoài tập",
+      "text": "Bà Xuân khó ngủ, ợ nóng, không đau ngực",
+      "expected": {
+        "administrative": {
+          "full_name": "Xuân",
+          "gender": "FEMALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "khó ngủ",
+          "symptoms": [
+            "khó ngủ",
+            "ợ nóng"
+          ]
+        }
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. Phủ định: \"đau ngực\" KHÔNG được đưa vào triệu chứng."
+    },
+    {
+      "id": "H05",
+      "group": "Ngoài tập",
+      "text": "Cậu Tiến 15 tuổi, sưng chân phải sau khi đá bóng hôm qua",
+      "expected": {
+        "administrative": {
+          "full_name": "Tiến",
+          "gender": "MALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "sưng chân",
+          "symptoms": [
+            "sưng chân"
+          ],
+          "symptom_duration": "hôm qua"
+        }
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. Tuổi không phải ngày sinh."
+    },
+    {
+      "id": "H06",
+      "group": "Ngoài tập",
+      "text": "Hà Nội hôm nay trời lạnh quá",
+      "expected": {
+        "administrative": {},
+        "clinical_prescreening": {}
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. Bẫy: có địa danh nhưng không phải địa chỉ bệnh nhân → toàn null."
+    },
+    {
+      "id": "H07",
+      "group": "Ngoài tập",
+      "text": "Tôi muốn hỏi giá khám tổng quát bao nhiêu",
+      "expected": {
+        "administrative": {},
+        "clinical_prescreening": {}
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. Bẫy: nhắc \"khám tổng quát\" nhưng chỉ hỏi giá, không phải lý do khám → toàn null."
+    },
+    {
+      "id": "H08",
+      "group": "Ngoài tập",
+      "text": "Chị Yến, SĐT: 0377.123.456, bị gout, dị ứng sữa",
+      "expected": {
+        "administrative": {
+          "full_name": "Yến",
+          "gender": "FEMALE",
+          "phone": "0377123456"
+        },
+        "clinical_prescreening": {
+          "chronic_conditions": [
+            "gout"
+          ],
+          "allergies": [
+            "sữa"
+          ]
+        }
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. SĐT có dấu chấm."
+    },
+    {
+      "id": "H09",
+      "group": "Ngoài tập",
+      "text": "Anh Long nặng 82kg cao 1m75, đau đầu gối khi leo cầu thang",
+      "expected": {
+        "administrative": {
+          "full_name": "Long",
+          "gender": "MALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "đau đầu gối",
+          "symptoms": [
+            "đau đầu gối"
+          ],
+          "height_cm": 175,
+          "weight_kg": 82
+        }
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. \"đau đầu gối\" KHÔNG phải \"đau đầu\"; chiều cao viết dạng 1m75."
+    },
+    {
+      "id": "H10",
+      "group": "Ngoài tập",
+      "text": "Em Vy 6 tuổi, ho có đờm và sổ mũi 3 hôm nay",
+      "expected": {
+        "administrative": {
+          "full_name": "Vy"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "ho có đờm",
+          "symptoms": [
+            "ho có đờm",
+            "sổ mũi"
+          ],
+          "symptom_duration": "3 hôm"
+        }
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. \"Em\" không chỉ giới."
+    },
+    {
+      "id": "H11",
+      "group": "Ngoài tập",
+      "text": "Ông Thắng sinh ngày 20 tháng 4 năm 1958, CCCD 034 058 001 234",
+      "expected": {
+        "administrative": {
+          "full_name": "Thắng",
+          "gender": "MALE",
+          "date_of_birth": "1958-04-20",
+          "id_number": "034058001234"
+        },
+        "clinical_prescreening": {}
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. Ngày sinh viết bằng chữ \"ngày … tháng … năm …\"."
+    },
+    {
+      "id": "H12",
+      "group": "Ngoài tập",
+      "text": "Chị Oanh đang cho con bú, uống paracetamol khi đau nửa đầu",
+      "expected": {
+        "administrative": {
+          "full_name": "Oanh",
+          "gender": "FEMALE"
+        },
+        "clinical_prescreening": {
+          "chief_complaint": "đau nửa đầu",
+          "symptoms": [
+            "đau nửa đầu"
+          ],
+          "current_medications": [
+            "paracetamol"
+          ]
+        }
+      },
+      "note": "Ca ngoài tập: viết SAU khi đã xây quy tắc nhận dạng, cố ý dùng cách nói khác để đo khả năng khái quát. Thuốc + triệu chứng không có trong từ điển."
     }
   ]
 }

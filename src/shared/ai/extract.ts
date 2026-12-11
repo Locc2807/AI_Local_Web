@@ -95,7 +95,9 @@ export function supplementFromText(data: Intake, source: string): { data: Intake
     }
   }
   if (!a.date_of_birth) {
-    const m = source.match(/sinh(?:\s+ngày)?\s*:?\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/i);
+    const m =
+      source.match(/sinh(?:\s+ngày)?\s*:?\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/i) ??
+      source.match(/sinh(?:\s+ngày)?\s*:?\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(\d{4})/i);
     if (m) {
       const iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
       if (validDob(iso)) {
@@ -104,7 +106,185 @@ export function supplementFromText(data: Intake, source: string): { data: Intake
       }
     }
   }
-  return { data: { ...data, administrative: a }, notes };
+  const c = { ...data.clinical_prescreening };
+  const nfc = source.normalize('NFC');
+  const lower = nfc.toLowerCase();
+  const note = (what: string, v: string) => notes.push(`Điền ${what} "${v}" bằng quy tắc nhận dạng trong văn bản (không phải AI).`);
+
+  // Họ tên + giới tính từ danh xưng đứng ngay trước tên viết hoa ("Chị Lan", "Ông Hùng").
+  const nameM = nfc.match(NAME_AFTER_HONORIFIC);
+  if (nameM) {
+    const who = nameM[1]!.toLowerCase();
+    if (!a.full_name) {
+      a.full_name = nameM[2]!.trim();
+      note('họ tên', a.full_name);
+    }
+    const g = HONORIFIC_GENDER[who];
+    if (!a.gender && g) {
+      a.gender = g;
+      note('giới tính', g === 'MALE' ? 'Nam' : 'Nữ');
+    }
+  }
+
+  // Chiều cao / cân nặng nói rõ đơn vị.
+  const hM = lower.match(/cao\s*(\d{2,3})\s*cm/);
+  const hMeter = lower.match(/cao\s*(\d)\s*(?:m|,|\.)\s*(\d{2})\s*m?(?![\p{L}\d])/u); // 1m75, 1,75m
+  const height = hM ? Number(hM[1]) : hMeter ? Number(hMeter[1]) * 100 + Number(hMeter[2]) : null;
+  if (c.height_cm === null && height !== null && height >= 30 && height <= 250) {
+    c.height_cm = height;
+    note('chiều cao', `${height} cm`);
+  }
+  const wM = lower.match(/n[ặa]ng\s*(\d{2,3}(?:[.,]\d)?)\s*kg/);
+  if (c.weight_kg === null && wM) {
+    const w = Number(wM[1]!.replace(',', '.'));
+    if (w >= 1 && w <= 300) {
+      c.weight_kg = w;
+      note('cân nặng', `${wM[1]} kg`);
+    }
+  }
+
+  // Triệu chứng / bệnh mạn tính theo từ điển ngắn; bỏ qua khi đứng sau "không/chưa/hết".
+  // Model nhỏ hay lẫn loại (bệnh mạn tính hoặc dị ứng bị xếp vào triệu chứng) và trả mảnh chữ ("dau", "bui"):
+  // cụm tìm được bằng từ điển được ưu tiên, mục của model chỉ giữ khi không trùng/lẫn với từ điển.
+  const chronicFound = findPhrases(source, CHRONIC_PHRASES);
+  const symFound = findPhrases(source, SYMPTOM_PHRASES);
+  const overlaps = (x: string, list: string[]) => list.some((y) => fold(y).includes(fold(x)) || fold(x).includes(fold(y)));
+  const isAllergyWord = (x: string) => fold(x).startsWith('di ung');
+  const keptSym = (c.symptoms ?? []).filter((x) => !overlaps(x, symFound) && !overlaps(x, chronicFound) && !isAllergyWord(x));
+  const mergedSym = [...symFound, ...keptSym];
+  if (mergedSym.length && JSON.stringify(mergedSym) !== JSON.stringify(c.symptoms)) {
+    c.symptoms = mergedSym;
+    note('triệu chứng', mergedSym.join(', '));
+  } else if (!mergedSym.length && c.symptoms?.length) {
+    c.symptoms = null; // toàn mục lẫn loại hoặc mảnh chữ
+  }
+  const keptChronic = (c.chronic_conditions ?? []).filter((x) => !overlaps(x, chronicFound) && !overlaps(x, mergedSym) && !isAllergyWord(x));
+  const mergedChronic = [...chronicFound, ...keptChronic];
+  if (mergedChronic.length && JSON.stringify(mergedChronic) !== JSON.stringify(c.chronic_conditions)) {
+    c.chronic_conditions = mergedChronic;
+    note('bệnh mạn tính', mergedChronic.join(', '));
+  } else if (!mergedChronic.length && c.chronic_conditions?.length) {
+    c.chronic_conditions = null;
+  }
+  // Lý do khám: cụm nêu rõ lý do ("khám định kỳ"), nếu không có thì lấy triệu chứng đầu tiên trong câu.
+  if (!c.chief_complaint) {
+    // Câu hỏi giá/đặt lịch chỉ nhắc tên dịch vụ, không phải lý do khám của bệnh nhân.
+    const asking = /hỏi|giá|bao nhiêu|chi phí|đặt lịch/i.test(source);
+    const reason = asking ? undefined : findPhrases(source, REASON_PHRASES)[0];
+    const first = reason ?? c.symptoms?.[0];
+    if (first) {
+      c.chief_complaint = first;
+      if (reason) note('lý do khám', first);
+      else notes.push(`Lý do khám lấy từ triệu chứng đầu tiên "${first}" (quy tắc, không phải AI).`);
+    }
+  }
+  // Thời gian chỉ có nghĩa khi đang nói về triệu chứng / lý do khám.
+  if (!c.symptom_duration && (c.symptoms?.length || c.chief_complaint)) {
+    const m = fold(lower).match(DURATION_RE);
+    if (m && m.index !== undefined) {
+      c.symptom_duration = lower.slice(m.index, m.index + m[0].length);
+      note('thời gian', c.symptom_duration);
+    }
+  }
+  // Thuốc đang dùng: tên thuốc viết bằng chữ Latin sau "uống/dùng".
+  if (!c.current_medications?.length) {
+    const meds = [...lower.matchAll(MED_RE)].map((m) => m[1]!).filter((x) => !MED_STOP.has(x));
+    if (meds.length) {
+      c.current_medications = [...new Set(meds)];
+      note('thuốc đang dùng', c.current_medications.join(', '));
+    }
+  }
+  // Dị ứng: nói rõ "không dị ứng" → []; "dị ứng X và Y" → [X, Y].
+  if (c.allergies === null) {
+    if (SAYS_NO_ALLERGY.test(source)) {
+      c.allergies = [];
+      note('dị ứng', 'không dị ứng');
+    } else {
+      const m = lower.match(/d[ịi]\s*[ứu]ng\s+(?:v[ớo]i\s+)?([^,.;\n]+)/u);
+      const items = (m?.[1] ?? '')
+        .split(/\s+(?:và|va|hoặc|hoac)\s+/)
+        .map((x) => x.trim())
+        .filter((x) => x && x.split(/\s+/).length <= 4);
+      if (items.length) {
+        c.allergies = items;
+        note('dị ứng', items.join(', '));
+      }
+    }
+  }
+  return { data: { administrative: a, clinical_prescreening: c }, notes };
+}
+
+// ---------- quy tắc nhận dạng (không dùng AI) ----------
+// Danh xưng + tên viết hoa. Viết rõ chữ hoa/thường đầu từ (cờ /i làm \p{Lu} khớp cả chữ thường).
+const NAME_AFTER_HONORIFIC =
+  /(?<![\p{L}])([Aa]nh|[Cc]hị|[Ôô]ng|[Bb]à|[Cc]ô|[Cc]hú|[Bb]ác|[Cc]ậu|[Cc]háu|[Ee]m|[Bb]é)\s+(\p{Lu}\p{Ll}*(?:\s+\p{Lu}\p{Ll}*){0,3})/u;
+const HONORIFIC_GENDER: Record<string, 'MALE' | 'FEMALE'> = {
+  anh: 'MALE',
+  ông: 'MALE',
+  chú: 'MALE',
+  cậu: 'MALE',
+  chị: 'FEMALE',
+  bà: 'FEMALE',
+  cô: 'FEMALE',
+};
+
+interface Phrase {
+  p: string;
+  /** Khớp đúng dấu (cho từ ngắn dễ nhầm khi bỏ dấu: "ho" ≠ "hồ", "sốt" ≠ "sót"). */
+  strict?: boolean;
+}
+const PAIN_VERBS = ['đau', 'đau mỏi', 'nhức', 'nhức mỏi', 'tê', 'tê bì', 'sưng', 'ngứa', 'mỏi', 'đau nhói', 'đau tức'];
+const BODY_PARTS = [
+  'đầu', 'nửa đầu', 'bụng', 'bụng dưới', 'bụng trên', 'họng', 'lưng', 'ngực', 'mắt', 'tai', 'răng', 'khớp', 'cơ', 'vai', 'gáy',
+  'vai gáy', 'cổ', 'chân', 'tay', 'tay chân', 'đầu gối', 'cổ tay', 'cổ chân', 'khuỷu tay', 'bàn chân', 'bàn tay', 'hông',
+  'đùi', 'bắp chân', 'dạ dày', 'thượng vị', 'hạ sườn', 'tim', 'thận', 'gan', 'xương', 'mũi', 'xoang', 'bụng quặn',
+];
+const SYMPTOM_PHRASES: Phrase[] = [
+  ...PAIN_VERBS.flatMap((v) => BODY_PARTS.map((b) => ({ p: `${v} ${b}` }))),
+  ...['khó ngủ', 'ợ nóng', 'ho có đờm', 'ho đờm', 'ngạt mũi', 'táo bón', 'chảy máu cam', 'run tay', 'sụt cân', 'chán ăn', 'khó nuốt', 'ra mồ hôi', 'rát họng', 'đánh trống ngực', 'tiểu buốt', 'tiểu nhiều', 'nổi mề đay'].map((p) => ({ p })),
+  ...['sốt cao', 'sốt nhẹ', 'sốt', 'ho', 'nôn', 'ngứa'].map((p) => ({ p, strict: true })),
+  ...[
+    'đau đầu', 'nhức đầu', 'đau bụng dưới', 'đau bụng', 'đau họng', 'đau lưng', 'đau ngực', 'đau mắt', 'nhức mắt',
+    'ngứa mắt', 'chóng mặt', 'buồn nôn', 'ho khan', 'chảy mũi', 'sổ mũi', 'nghẹt mũi', 'mệt mỏi', 'khó thở',
+    'tiêu chảy', 'đau răng', 'đau khớp', 'đau cơ', 'phát ban', 'mất ngủ', 'khàn tiếng', 'đau tai', 'ợ chua',
+    'đầy bụng', 'khó tiêu', 'tức ngực', 'hồi hộp', 'đau vai', 'đau cổ', 'đau chân', 'đau tay', 'đau dạ dày',
+  ].map((p) => ({ p })),
+];
+const CHRONIC_PHRASES: Phrase[] = [
+  'tiểu đường', 'đái tháo đường', 'đái đường', 'huyết áp cao', 'cao huyết áp', 'tăng huyết áp', 'gout', 'rối loạn mỡ máu', 'tim mạch', 'hen phế quản', 'hen suyễn', 'viêm gan', 'gút', 'bệnh tim',
+  'suy thận', 'mỡ máu cao', 'viêm dạ dày', 'loãng xương', 'động kinh', 'ung thư',
+].map((p) => ({ p }));
+const REASON_PHRASES: Phrase[] = ['khám định kỳ', 'tái khám', 'khám sức khỏe', 'khám tổng quát', 'khám thai'].map((p) => ({ p }));
+
+// Chạy trên chuỗi đã bỏ dấu nên chấp nhận cả văn bản gõ không dấu.
+const DURATION_RE =
+  /tu (?:sang|chieu|toi|hom qua|hom kia|tuan truoc|hom nay)|hom qua|sang nay|toi qua|\d+\s*(?:ngay|tuan|thang|nam|gio|tieng|hom)(?![a-z])/;
+const MED_RE = /(?<![\p{L}])(?:đang\s+)?(?:uống|dùng)\s+(?:thuốc\s+)?([a-z][a-z0-9-]{3,})(?![\p{L}\d-])/gu;
+const MED_STOP = new Set(['thuoc', 'nhieu', 'khong', 'viec', 'nuoc', 'sua', 'ruou', 'bia', 'tra', 'com']);
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Tìm các cụm trong từ điển, ưu tiên cụm dài nhất, không chồng lấn, bỏ qua cụm bị phủ định; trả về theo thứ tự xuất hiện. */
+export function findPhrases(source: string, entries: readonly Phrase[]): string[] {
+  const nfc = source.normalize('NFC').toLowerCase();
+  const folded = fold(nfc); // cùng độ dài với `nfc` (chữ Việt dựng sẵn) nên dùng chung chỉ số
+  const taken = new Array<boolean>(nfc.length).fill(false);
+  const hits: { index: number; phrase: string }[] = [];
+  const sorted = [...entries].sort((x, y) => y.p.length - x.p.length);
+  for (const e of sorted) {
+    const hay = e.strict ? nfc : folded;
+    const needle = e.strict ? e.p : fold(e.p);
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(needle)}(?![\\p{L}\\p{N}])`, 'gu');
+    for (const m of hay.matchAll(re)) {
+      const i = m.index ?? 0;
+      const end = i + needle.length;
+      if (taken.slice(i, end).some(Boolean)) continue;
+      for (let k = i; k < end; k++) taken[k] = true;
+      if (/(khong bi|khong co|khong|ko|chua|het)\s*$/.test(folded.slice(Math.max(0, i - 12), i))) continue;
+      hits.push({ index: i, phrase: e.p });
+    }
+  }
+  return [...new Set(hits.sort((x, y) => x.index - y.index).map((h) => h.phrase))];
 }
 
 function buildMessages(
@@ -141,7 +321,28 @@ const alnum = (s: string) => fold(s).replace(/[^a-z0-9]/g, '');
 const PLACEHOLDER =
   /^(unknown|n\/a|na|none|null|nil|undefined|unspecified|not (specified|mentioned|provided|available)|không( có| rõ| biết| xác định| nhắc( tới)?| đề cập| có thông tin)?|chưa (rõ|có)|—|-+|\.+)$/i;
 const NO_ALLERGY_ITEM = /^(không( có)?( dị ứng)?|none|no( allergies)?)$/i;
-const SAYS_NO_ALLERGY = /(không|ko|k)\s+(bị\s+|có\s+)?dị\s*ứng|no (known )?allergies/i;
+const SAYS_NO_ALLERGY =
+  /(không|khong|ko|k)\s+(bị\s+|bi\s+|có\s+|co\s+)?d[ịi]\s*[ứu]ng|no (known )?allergies/i;
+
+// ---------- đối chiếu với văn bản gốc ----------
+/** Danh xưng đứng trước tên; không thuộc về họ tên nên bị bỏ khi lưu. */
+const HONORIFICS = new Set(['anh', 'chi', 'ong', 'ba', 'co', 'chu', 'bac', 'cau', 'chau', 'em', 'be', 'mr', 'mrs', 'ms', 'miss', 'dr', 'bs']);
+const tokensOf = (s: string) => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
+
+function stripHonorific(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  while (parts.length > 0 && HONORIFICS.has(fold(parts[0]!).replace(/[^a-z]/g, ''))) parts.shift();
+  return parts.join(' ');
+}
+
+/** Mọi từ của `value` đều xuất hiện trong văn bản gốc (không phân biệt dấu/hoa thường). */
+const groundedIn = (value: string, srcTokens: Set<string>): boolean => {
+  const t = tokensOf(value);
+  return t.length > 0 && t.every((x) => srcTokens.has(x));
+};
+
+/** Các số xuất hiện trong văn bản gốc (so sánh theo giá trị: "05" = 5, "68,5" = 68.5). */
+const numbersIn = (s: string): number[] => (s.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(',', '.')));
 
 const cleanScalar = (v: string | null): string | null => {
   const t = v?.trim();
@@ -188,14 +389,26 @@ export function normalizeIntake(
   const srcAlnum = alnum(sourceText);
   const srcFold = fold(sourceText);
   const srcLower = sourceText.normalize('NFC').toLowerCase();
+  const srcTokens = new Set(tokensOf(sourceText));
+  const srcNumbers = numbersIn(sourceText);
 
-  for (const k of ['address', 'province'] as const) a[k] = cleanScalar(a[k]);
+  // Địa chỉ, tỉnh/thành: mọi từ phải có trong văn bản gốc (model nhỏ hay bịa "123 Main St, Anytown").
+  for (const k of ['address', 'province'] as const) {
+    a[k] = cleanScalar(a[k]);
+    if (a[k] && !groundedIn(a[k]!, srcTokens)) {
+      warnings.push(`Bỏ ${k === 'address' ? 'địa chỉ' : 'tỉnh/thành'} "${a[k]}" vì không có trong văn bản gốc.`);
+      a[k] = null;
+    }
+  }
 
-  // Họ tên: phải xuất hiện trong văn bản gốc.
+  // Họ tên: bỏ danh xưng ("Anh", "Chị", "Ms."…), rồi mọi từ còn lại phải có trong văn bản gốc.
   a.full_name = cleanScalar(a.full_name);
-  if (a.full_name && !srcFold.includes(fold(a.full_name))) {
-    warnings.push(`Bỏ họ tên "${a.full_name}" vì không có trong văn bản gốc.`);
-    a.full_name = null;
+  if (a.full_name) {
+    const bare = stripHonorific(a.full_name);
+    if (!bare || !groundedIn(bare, srcTokens)) {
+      warnings.push(`Bỏ họ tên "${a.full_name}" vì không có trong văn bản gốc.`);
+      a.full_name = null;
+    } else a.full_name = bare;
   }
 
   // Giới tính: phải có dấu hiệu rõ trong văn bản và khớp.
@@ -217,19 +430,23 @@ export function normalizeIntake(
       warnings.push(`Bỏ SĐT "${a.phone}" vì không có trong văn bản gốc.`);
       a.phone = null;
     } else if (!normalizePhone(a.phone)) {
-      warnings.push(`SĐT "${a.phone}" chưa đúng định dạng 10 số — cần kiểm tra.`);
+      // Dãy số sai định dạng (ngày sinh, nhiệt độ, số bị cắt…) không phải SĐT: bỏ để quy tắc nhận dạng số xử lý lại.
+      warnings.push(`Bỏ SĐT "${a.phone}" vì không đúng định dạng 10 số.`);
+      a.phone = null;
     }
   }
 
-  // CCCD
+  // CCCD: 12 số (CMND cũ 9 số) và không được trùng SĐT (model hay chép SĐT sang CCCD).
   a.id_number = cleanScalar(a.id_number);
   if (a.id_number) {
     const digits = a.id_number.replace(/\D/g, '');
+    const phoneDigits = a.phone ? (normalizePhone(a.phone) ?? '') : '';
     if (!digits || !srcDigits.includes(digits)) {
       warnings.push(`Bỏ số CCCD "${a.id_number}" vì không có trong văn bản gốc.`);
       a.id_number = null;
-    } else if (!/^\d{12}$/.test(digits)) {
-      warnings.push(`Số CCCD "${a.id_number}" không đủ 12 số — cần kiểm tra.`);
+    } else if (!/^(\d{9}|\d{12})$/.test(digits) || (phoneDigits && digits === phoneDigits)) {
+      warnings.push(`Bỏ số CCCD "${a.id_number}" vì không đủ 12 số hoặc trùng với SĐT.`);
+      a.id_number = null;
     }
   }
 
@@ -250,6 +467,14 @@ export function normalizeIntake(
   const dob = validDob(rawDob);
   if (rawDob && !dob) warnings.push(`Bỏ ngày sinh "${rawDob}" vì không hợp lệ.`);
   a.date_of_birth = dob;
+  if (a.date_of_birth) {
+    // Ngày, tháng, năm đều phải có trong văn bản gốc (chặn "1990-01-01" model tự bịa).
+    const [y, m, d] = a.date_of_birth.split('-').map(Number) as [number, number, number];
+    if (![y, m, d].every((n) => srcNumbers.includes(n))) {
+      warnings.push(`Bỏ ngày sinh ${a.date_of_birth} vì ngày/tháng/năm không có trong văn bản gốc.`);
+      a.date_of_birth = null;
+    }
+  }
 
   // Mã danh mục
   a.life_insurance_code = cleanScalar(a.life_insurance_code);
@@ -266,6 +491,15 @@ export function normalizeIntake(
   // Lâm sàng
   c.chief_complaint = cleanScalar(c.chief_complaint);
   c.symptom_duration = cleanScalar(c.symptom_duration);
+  if (opts.groundLists) {
+    // Chế độ máy yếu: model hay trả "Dr. Zhang", "3 days", "May to June" cho lý do khám / thời gian.
+    for (const [k, label] of [['chief_complaint', 'lý do khám'], ['symptom_duration', 'thời gian']] as const) {
+      if (c[k] && !groundedIn(c[k]!, srcTokens)) {
+        warnings.push(`Bỏ ${label} "${c[k]}" vì không có trong văn bản gốc.`);
+        c[k] = null;
+      }
+    }
+  }
 
   // Danh sách: ở chế độ máy yếu mỗi mục phải có trong văn bản gốc (model nhỏ hay dịch sang tiếng Anh/bịa thêm).
   // Danh sách rỗng nghĩa là "không có gì" nên chỉ giữ khi văn bản nói rõ; còn lại là null.
@@ -299,6 +533,15 @@ export function normalizeIntake(
   }
   if (c.weight_kg !== null && !(c.weight_kg >= 1 && c.weight_kg <= 300)) {
     warnings.push(`Bỏ cân nặng ${c.weight_kg} kg vì ngoài ngưỡng hợp lý.`);
+    c.weight_kg = null;
+  }
+  // Số đo phải được nhắc trong văn bản gốc (model hay điền mặc định 165 cm / 60 kg).
+  if (c.height_cm !== null && !srcNumbers.includes(c.height_cm)) {
+    warnings.push(`Bỏ chiều cao ${c.height_cm} cm vì không có trong văn bản gốc.`);
+    c.height_cm = null;
+  }
+  if (c.weight_kg !== null && !srcNumbers.includes(c.weight_kg)) {
+    warnings.push(`Bỏ cân nặng ${c.weight_kg} kg vì không có trong văn bản gốc.`);
     c.weight_kg = null;
   }
 
