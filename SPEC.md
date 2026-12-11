@@ -177,6 +177,7 @@ Sau khi bóc tách, đối chiếu `allergies` (AI + hồ sơ hiện có cùng S
 - Hai thẻ model (1.5B, 0.5B): trạng thái (Chưa tải / Đang tải % / Sẵn sàng), nút Tải / Xoá cache, dung lượng ước tính.
 - Công tắc bật/tắt Ghost Text, chọn ngôn ngữ OCR (`vie` cố định, hiển thị chỉ đọc).
 - Khung **Thử nhanh**: dán văn bản mẫu → xem JSON 2 luồng thô; thả ảnh → xem text OCR.
+- Khung **Đánh giá hiệu quả (Chế độ máy yếu)**: chạy bộ ca hư cấu `public/eval/lite-cases.json` (≤100 ký tự/ca, đáp án gốc do người đặt, không chỉnh theo model) qua model 0.5B, đối chiếu từng trường (17 trường; không chấm `suggested_specialization_code`). Mỗi trường được xếp: Đúng / Một phần / Sai / Bỏ sót / Bịa (điền khi đáp án là `null`). Tách hai cột số liệu: **AI thô** (JSON model trả về) và **sau hậu kiểm** (Null-First + regex). Xuất CSV/JSON. Chỉ chạy khi người dùng bấm, không tải model ngầm. Bộ ca nhỏ nên chỉ mang tính chỉ báo.
 - Nút "Reset dữ liệu demo" (xoá `medihome_demo_patients`).
 
 ## 7. Lộ trình Task (Vibe Coding)

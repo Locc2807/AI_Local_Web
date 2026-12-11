@@ -43,6 +43,7 @@ import { LITE_MAX_CHARS, extractIntake, extractRole, type ExtractResult } from '
 import { OCR_LANG, ocrImage, type OcrResult } from '../../shared/ai/ocr';
 import { setAiSettings, useAiSettings } from '../../shared/ai/ai-settings';
 import { fmtEmpty } from '../../shared/format';
+import { EvalCard } from './EvalCard';
 
 const SAMPLES: { label: string; text: string }[] = [
   { label: 'Chỉ tên + SĐT', text: 'Nguyễn Văn An, SĐT 0988 123 456' },
@@ -423,6 +424,8 @@ export function AiSettingsPage() {
           </Col>
         </Row>
       </Card>
+
+      <EvalCard />
     </Space>
   );
 }
