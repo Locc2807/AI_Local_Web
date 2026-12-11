@@ -88,11 +88,14 @@ function matchesSearch(p: Patient, q: string): boolean {
 // ---------- API công khai ----------
 export async function listPatients(params: ListParams): Promise<ListResult<Patient>> {
   await sleep();
-  const { page, pageSize, search, site_code, gender, active, has_insurance } = params;
+  const { page, pageSize, search, site_code, branch_code, gender, active, has_insurance, has_allergy } =
+    params;
   const rows = (await allPatients()).filter(
     (p) =>
       (!search || matchesSearch(p, search)) &&
       (!site_code || p.site_code === site_code) &&
+      (!branch_code || p.branch_code === branch_code) &&
+      (has_allergy === undefined || Boolean(p.allergies && p.allergies.length > 0) === has_allergy) &&
       (!gender || p.gender === gender) &&
       (active === undefined || p.active === active) &&
       (has_insurance === undefined ||

@@ -62,9 +62,12 @@ export interface ListParams {
   /** Tìm theo họ tên, SĐT hoặc CCCD (không phân biệt dấu/hoa thường). */
   search?: string;
   site_code?: string;
+  branch_code?: string;
   gender?: Gender;
   active?: boolean;
   has_insurance?: boolean;
+  /** `true` = chỉ hồ sơ có ghi nhận dị ứng (mảng không rỗng). */
+  has_allergy?: boolean;
 }
 
 export interface ListResult<T> {
