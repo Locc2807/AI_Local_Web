@@ -1,10 +1,15 @@
-import { useEffect } from 'react';
-import { App, Button, Checkbox, DatePicker, Divider, Drawer, Form, Input, InputNumber, Select, Space } from 'antd';
+import { useEffect, useState } from 'react';
+import { App, Button, Checkbox, Collapse, DatePicker, Divider, Drawer, Form, Input, InputNumber, Select, Space } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import type { Gender, Patient, PatientInput } from '../../shared/api/types';
 import { normalizePhone } from '../../shared/ai/phone';
-import { useCreatePatient, useLifeInsurances, useSites, useUpdatePatient } from './hooks';
+import { useCreatePatient, useLifeInsurances, useSites, useSpecializations, useUpdatePatient } from './hooks';
+import { AllergyRedFlag } from './AllergyRedFlag';
+import { DuplicatePhoneAlert } from './DuplicatePhoneAlert';
+import { FieldLabel } from './AiFieldTag';
+import { IntakePanel } from './IntakePanel';
+import type { IntakePatch } from './intake-apply';
 
 export interface PatientFormValues {
   full_name: string;
@@ -113,6 +118,7 @@ export function PatientDrawer({ open, patient, onClose }: Props) {
   const [form] = Form.useForm<PatientFormValues>();
   const sites = useSites();
   const insurances = useLifeInsurances();
+  const specs = useSpecializations();
   const create = useCreatePatient();
   const update = useUpdatePatient();
   const saving = create.isPending || update.isPending;
@@ -122,8 +128,24 @@ export function PatientDrawer({ open, patient, onClose }: Props) {
     if (open) form.setFieldsValue(patient ? patientToForm(patient) : EMPTY_FORM);
   }, [open, patient, form]);
 
+  // Ô do AI điền (còn nhãn "AI" tới khi người dùng sửa tay). Reset mỗi lần mở Drawer.
+  const [aiFields, setAiFields] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (open) setAiFields(new Set());
+  }, [open, patient]);
+  const lbl = (name: keyof PatientFormValues, text: string) => (
+    <FieldLabel text={text} name={name} ai={aiFields.has(name)} />
+  );
+
+  const applyIntake = (r: IntakePatch) => {
+    form.setFieldsValue(r.patch);
+    setAiFields((prev) => new Set([...prev, ...r.aiFields]));
+  };
+
   const siteCode = Form.useWatch('site_code', form);
   const noAllergy = Form.useWatch('no_allergy', form);
+  const allergies = Form.useWatch('allergies', form);
+  const phone = Form.useWatch('phone', form) ?? '';
   const branches = sites.data?.find((s) => s.code === siteCode)?.branches ?? [];
 
   const save = async () => {
@@ -169,17 +191,54 @@ export function PatientDrawer({ open, patient, onClose }: Props) {
         </Space>
       }
     >
-      <Form<PatientFormValues> form={form} layout="vertical" initialValues={EMPTY_FORM} requiredMark>
+      <AllergyRedFlag allergies={noAllergy ? [] : allergies} />
+      <Collapse
+        size="small"
+        style={{ marginBottom: 16 }}
+        defaultActiveKey={isEdit ? [] : ['ai']}
+        items={[
+          {
+            key: 'ai',
+            label: 'AI Nhập liệu nhanh',
+            children: (
+              <IntakePanel
+                ctx={
+                  specs.data && insurances.data
+                    ? { insurances: insurances.data, specializations: specs.data }
+                    : null
+                }
+                getValues={() => form.getFieldsValue(true) as PatientFormValues}
+                onApply={applyIntake}
+              />
+            ),
+          },
+        ]}
+      />
+      <Form<PatientFormValues>
+        form={form}
+        layout="vertical"
+        initialValues={EMPTY_FORM}
+        requiredMark
+        onValuesChange={(changed) =>
+          setAiFields((prev) => {
+            const keys = Object.keys(changed).map((k) => (k === 'no_allergy' ? 'allergies' : k)).filter((k) => prev.has(k));
+            if (!keys.length) return prev;
+            const next = new Set(prev);
+            keys.forEach((k) => next.delete(k));
+            return next;
+          })
+        }
+      >
         <Divider titlePlacement="start" plain>
           Hành chính
         </Divider>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16 }}>
-          <Form.Item name="full_name" label="Họ tên" rules={[{ required: true, whitespace: true, message: 'Nhập họ tên' }]}>
+          <Form.Item name="full_name" label={lbl('full_name', 'Họ tên')} rules={[{ required: true, whitespace: true, message: 'Nhập họ tên' }]}>
             <Input />
           </Form.Item>
           <Form.Item
             name="phone"
-            label="Số điện thoại"
+            label={lbl('phone', 'Số điện thoại')}
             rules={[
               { required: true, message: 'Nhập số điện thoại' },
               {
@@ -190,7 +249,7 @@ export function PatientDrawer({ open, patient, onClose }: Props) {
           >
             <Input inputMode="tel" />
           </Form.Item>
-          <Form.Item name="date_of_birth" label="Ngày sinh">
+          <Form.Item name="date_of_birth" label={lbl('date_of_birth', 'Ngày sinh')}>
             <DatePicker
               style={{ width: '100%' }}
               format="DD/MM/YYYY"
@@ -198,7 +257,7 @@ export function PatientDrawer({ open, patient, onClose }: Props) {
               disabledDate={(d) => d.isAfter(dayjs())}
             />
           </Form.Item>
-          <Form.Item name="gender" label="Giới tính">
+          <Form.Item name="gender" label={lbl('gender', 'Giới tính')}>
             <Select
               allowClear
               placeholder="—"
@@ -209,21 +268,22 @@ export function PatientDrawer({ open, patient, onClose }: Props) {
               ]}
             />
           </Form.Item>
-          <Form.Item name="id_number" label="CCCD">
+          <Form.Item name="id_number" label={lbl('id_number', 'CCCD')}>
             <Input />
           </Form.Item>
-          <Form.Item name="province" label="Tỉnh/Thành phố">
+          <Form.Item name="province" label={lbl('province', 'Tỉnh/Thành phố')}>
             <Input />
           </Form.Item>
         </div>
-        <Form.Item name="address" label="Địa chỉ">
+        <DuplicatePhoneAlert phone={phone} excludeCode={patient?.code} />
+        <Form.Item name="address" label={lbl('address', 'Địa chỉ')}>
           <Input />
         </Form.Item>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16 }}>
-          <Form.Item name="health_insurance_number" label="Mã thẻ BHYT">
+          <Form.Item name="health_insurance_number" label={lbl('health_insurance_number', 'Mã thẻ BHYT')}>
             <Input />
           </Form.Item>
-          <Form.Item name="life_insurance_code" label="Bảo hiểm nhân thọ">
+          <Form.Item name="life_insurance_code" label={lbl('life_insurance_code', 'Bảo hiểm nhân thọ')}>
             <Select
               allowClear
               placeholder="—"
@@ -252,17 +312,17 @@ export function PatientDrawer({ open, patient, onClose }: Props) {
           Sơ bộ lâm sàng
         </Divider>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16 }}>
-          <Form.Item name="height_cm" label="Chiều cao (cm)">
+          <Form.Item name="height_cm" label={lbl('height_cm', 'Chiều cao (cm)')}>
             <InputNumber style={{ width: '100%' }} min={1} max={300} placeholder="—" />
           </Form.Item>
-          <Form.Item name="weight_kg" label="Cân nặng (kg)">
+          <Form.Item name="weight_kg" label={lbl('weight_kg', 'Cân nặng (kg)')}>
             <InputNumber style={{ width: '100%' }} min={1} max={500} placeholder="—" />
           </Form.Item>
         </div>
-        <Form.Item name="chief_complaint" label="Lý do khám">
+        <Form.Item name="chief_complaint" label={lbl('chief_complaint', 'Lý do khám')}>
           <Input.TextArea rows={2} />
         </Form.Item>
-        <Form.Item label="Dị ứng" style={{ marginBottom: 0 }}>
+        <Form.Item label={lbl('allergies', 'Dị ứng')} style={{ marginBottom: 0 }}>
           <Form.Item name="allergies">
             <Select mode="tags" open={false} tokenSeparators={[',']} disabled={noAllergy} placeholder="Nhập rồi Enter (để trống = chưa ghi nhận)" />
           </Form.Item>
@@ -272,7 +332,7 @@ export function PatientDrawer({ open, patient, onClose }: Props) {
             </Checkbox>
           </Form.Item>
         </Form.Item>
-        <Form.Item name="chronic_conditions" label="Bệnh mạn tính">
+        <Form.Item name="chronic_conditions" label={lbl('chronic_conditions', 'Bệnh mạn tính')}>
           <Select mode="tags" open={false} tokenSeparators={[',']} placeholder="Nhập rồi Enter" />
         </Form.Item>
         {isEdit && (
