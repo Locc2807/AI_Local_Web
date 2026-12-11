@@ -5,6 +5,7 @@ import type { TextAreaRef } from 'antd/es/input/TextArea';
 import { useAiSettings } from '../ai/ai-settings';
 import { useModelStatus } from '../ai/engine';
 import { GHOST_MIN_CHARS, suggestContinuation } from '../ai/ghost';
+import { suggestCompanions } from '../ai/symptom-groups';
 
 const DEBOUNCE_MS = 400;
 const PAD = { padding: '4px 11px', fontSize: 14, lineHeight: 1.5714, fontFamily: 'inherit' } as const;
@@ -24,12 +25,14 @@ interface Props {
 export function GhostTextArea({ value = '', onChange, rows = 2, id }: Props) {
   const { ghostEnabled } = useAiSettings();
   const ready = useModelStatus('ghost').state === 'ready';
-  const active = ghostEnabled && ready;
+  // Gợi ý theo nhóm triệu chứng là quy tắc (không cần model); nối câu tự do mới cần model 0.5B.
+  const active = ghostEnabled;
 
   const ref = useRef<TextAreaRef>(null);
   const mirror = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
   const [suggestion, setSuggestion] = useState('');
+  const [kind, setKind] = useState<'symptoms' | 'text'>('text');
 
   // Mỗi lần nội dung đổi: bỏ gợi ý cũ, hủy yêu cầu cũ (cleanup), hẹn gợi ý mới sau 400ms.
   useEffect(() => {
@@ -40,14 +43,24 @@ export function GhostTextArea({ value = '', onChange, rows = 2, id }: Props) {
       const el = ref.current?.resizableTextArea?.textArea;
       // Chỉ gợi ý khi con trỏ ở cuối nội dung (đang viết tiếp).
       if (!el || document.activeElement !== el || el.selectionStart !== value.length) return;
+      const companions = suggestCompanions(value);
+      if (companions) {
+        setKind('symptoms');
+        setSuggestion(companions);
+        return;
+      }
+      if (!ready) return;
       const s = await suggestContinuation(value, controller.signal);
-      if (s && !controller.signal.aborted) setSuggestion(s);
+      if (s && !controller.signal.aborted) {
+        setKind('text');
+        setSuggestion(s);
+      }
     }, DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [value, active]);
+  }, [value, active, ready]);
 
   const accept = () => {
     onChange?.(value + suggestion);
@@ -114,7 +127,20 @@ export function GhostTextArea({ value = '', onChange, rows = 2, id }: Props) {
       />
       {suggestion && (
         <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 2 }} data-testid="ghost-hint">
-          Gợi ý AI: nhấn Tab để nhận, Esc để bỏ.
+          {kind === 'symptoms'
+            ? 'Gợi ý triệu chứng thường đi kèm (không phải chẩn đoán, cần nhân viên y tế xác nhận): Tab để nhận, Esc để bỏ.'
+            : 'Gợi ý AI: nhấn Tab để nhận, Esc để bỏ.'}
+        </div>
+      )}
+      {/* Báo rõ vì sao chưa có gợi ý, để người dùng không tưởng tính năng hỏng. */}
+      {!ghostEnabled && (
+        <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 2 }} data-testid="ghost-off">
+          Gợi ý chữ mờ đang tắt (bật ở Cài đặt AI).
+        </div>
+      )}
+      {ghostEnabled && !ready && (
+        <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 2 }} data-testid="ghost-off">
+          Đang gợi ý theo nhóm triệu chứng. Nối câu bằng AI cần nạp model 0.5B ở Cài đặt AI.
         </div>
       )}
     </div>
