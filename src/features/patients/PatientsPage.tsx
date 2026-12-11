@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Badge, Button, Input, Space } from 'antd';
-import { FilterFilled, FilterOutlined, SearchOutlined } from '@ant-design/icons';
+import { FilterFilled, FilterOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import type { Patient } from '../../shared/api/types';
+import { PatientDrawer } from './PatientDrawer';
 import { useDebouncedValue } from '../../shared/useDebouncedValue';
 import { EmptyState } from '../../shared/ui/EmptyState';
 import { FilterDrawer, DEFAULT_FILTERS, countFilters } from './FilterDrawer';
@@ -15,6 +17,8 @@ export function PatientsPage() {
   const search = useDebouncedValue(searchText.trim(), SEARCH_DEBOUNCE_MS);
   const [filters, setFilters] = useState<PatientFilters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
+  // `null` = đóng; `{patient: null}` = Thêm; `{patient}` = Sửa.
+  const [editing, setEditing] = useState<{ patient: Patient | null } | null>(null);
   const [paging, setPaging] = useState({ page: 1, pageSize: 10 });
 
   const params = useMemo(
@@ -52,6 +56,9 @@ export function PatientsPage() {
               Bộ lọc
             </Button>
           </Badge>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ patient: null })} data-testid="add-patient">
+            Thêm hồ sơ
+          </Button>
         </Space>
       </div>
 
@@ -70,9 +77,15 @@ export function PatientsPage() {
           loading={list.isFetching}
           sites={sites.data ?? []}
           onPageChange={(page, pageSize) => setPaging({ page, pageSize })}
-          onRowClick={() => undefined}
+          onRowClick={(p) => setEditing({ patient: p })}
         />
       )}
+
+      <PatientDrawer
+        open={editing !== null}
+        patient={editing?.patient ?? null}
+        onClose={() => setEditing(null)}
+      />
 
       <FilterDrawer
         open={filterOpen}
