@@ -9,6 +9,7 @@ import { AllergyRedFlag } from './AllergyRedFlag';
 import { DuplicatePhoneAlert } from './DuplicatePhoneAlert';
 import { FieldLabel } from './AiFieldTag';
 import { IntakePanel } from './IntakePanel';
+import { GhostTextArea } from '../../shared/ui/GhostTextArea';
 import type { IntakePatch } from './intake-apply';
 
 export interface PatientFormValues {
@@ -320,7 +321,7 @@ export function PatientDrawer({ open, patient, onClose }: Props) {
           </Form.Item>
         </div>
         <Form.Item name="chief_complaint" label={lbl('chief_complaint', 'Lý do khám')}>
-          <Input.TextArea rows={2} />
+          <GhostTextArea rows={2} />
         </Form.Item>
         <Form.Item label={lbl('allergies', 'Dị ứng')} style={{ marginBottom: 0 }}>
           <Form.Item name="allergies">

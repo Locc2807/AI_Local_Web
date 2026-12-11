@@ -193,6 +193,12 @@ export function requireEngine(role: ModelRole): WebWorkerMLCEngine {
 
 export const isModelReady = (role: ModelRole) => engines.has(role);
 
+/**
+ * Ở "Chế độ máy yếu" bóc tách và Ghost Text dùng chung một engine 0.5B; chạy chồng nhau làm GPU tích hợp
+ * chập chờn. Bóc tách luôn được ưu tiên: nó hủy Ghost Text đang chạy, và Ghost Text không chạy khi đang bóc tách.
+ */
+export const gpuLock = { extracting: 0, cancelGhost: null as (() => void) | null };
+
 /** Giải phóng bộ nhớ (giữ cache trên đĩa). */
 export async function unloadModel(role: ModelRole): Promise<void> {
   const e = engines.get(role);

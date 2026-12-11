@@ -3,6 +3,7 @@ import type { LifeInsurance, Specialization } from '../api/types';
 import { getAiSettings } from './ai-settings';
 import {
   MODELS,
+  gpuLock,
   errorText,
   isGpuLostError,
   loadModel,
@@ -326,6 +327,16 @@ export async function extractIntake(
   ctx: ExtractContext,
   mode: ExtractMode = getAiSettings().liteMode ? 'lite' : 'standard',
 ): Promise<ExtractResult> {
+  gpuLock.extracting++;
+  gpuLock.cancelGhost?.(); // Ghost Text nhường engine cho bóc tách
+  try {
+    return await runExtract(text, ctx, mode);
+  } finally {
+    gpuLock.extracting--;
+  }
+}
+
+async function runExtract(text: string, ctx: ExtractContext, mode: ExtractMode): Promise<ExtractResult> {
   const source = text.trim();
   if (!source) throw new Error('Chưa có văn bản để bóc tách.');
   const role = extractRole(mode);
