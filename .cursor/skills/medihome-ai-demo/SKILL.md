@@ -322,26 +322,20 @@ export function GhostTextArea({ value = '', onChange, field }: Props) {
 }
 ```
 
-**`suggestInline`** (`ghost-text.ts`) dùng engine 0.5B:
+**Hai nguồn gợi ý** (đã làm thật; thử theo thứ tự này, `GhostTextArea.tsx`):
 
-```ts
-export async function suggestInline(prefix: string, field: 'chief_complaint' | 'symptoms' | 'address') {
-  const engine = await getEngine(MODELS.ghost);
-  const res = await engine.chat.completions.create({
-    messages: [
-      { role: 'system', content: `Bạn gợi ý TIẾP phần còn thiếu của câu tiếng Việt trong ô "${LABEL[field]}". Chỉ trả phần nối tiếp, ngắn (≤ 8 từ), không lặp lại phần đã có, không giải thích, không chẩn đoán.` },
-      { role: 'user', content: prefix },
-    ],
-    temperature: 0.2, max_tokens: 24, stop: ['\n'],
-  });
-  return cleanGhost(prefix, res.choices[0]?.message?.content ?? '');
-}
-```
-`cleanGhost`: cắt phần trùng với đuôi `prefix`, bỏ dấu ngoặc/markdown, thêm khoảng trắng đầu nếu prefix không kết thúc bằng khoảng trắng, trả `''` nếu rỗng hoặc quá dài.
+1. **Nhóm triệu chứng đi kèm** (`symptom-groups.ts`, quy tắc, không cần model): khi câu kết thúc bằng một triệu chứng, chọn nhóm khớp nhiều nhất trong `SYMPTOM_GROUPS` và gợi ý tối đa 3 triệu chứng còn thiếu (vd. "sốt, đau họng" → ", ho, nghẹt mũi, chảy mũi"). Chỉ gợi ý **triệu chứng**, không nêu tên bệnh. Không gợi ý khi: chỉ 1 triệu chứng thuộc nhiều nhóm; đã gõ thêm chữ sau triệu chứng; triệu chứng bị phủ định ("không sốt"); nhóm đã đủ. Bảng nhóm là kiến thức phổ thông do dev soạn, **chưa được chuyên môn y tế rà soát**. Nhãn UI: "không phải chẩn đoán, cần nhân viên y tế xác nhận".
+2. **Nối câu tự do bằng 0.5B** (`ghost.ts`), chỉ khi không có gợi ý nhóm và model đã nạp. Dùng `engine.completions.create` (không qua khuôn chat: 0.5B nối tiếp văn bản tự nhiên hơn là trả lời lại cả câu), `temperature 0.3`, `max_tokens 14`, `stop: ['\n',' - ',' – ','.',';']`, chỉ lấy 120 ký tự cuối làm ngữ cảnh (0.5B trên iGPU chỉ ổn với prompt rất ngắn). Mỗi lần gọi `resetChat()` trước.
+
+`cleanSuggestion`: bỏ ngoặc kép, gộp xuống dòng, cắt đuôi " - …", bỏ phần lặp lại đuôi `prefix`, loại nếu viết lại câu từ đầu hoặc chứa "chẩn đoán/kê đơn/uống thuốc/liều (mg, ml, viên)", ≤ 80 ký tự, bỏ khoảng trắng đầu nếu `prefix` đã kết thúc bằng khoảng trắng.
+
+**Điều phối GPU** (`engine.ts` → `gpuLock`): bóc tách có ưu tiên; khi `extracting > 0` Ghost Text không chạy và request đang bay bị `interruptGenerate` (chế độ máy yếu dùng chung engine 0.5B). Lỗi GPU lost → `markEngineFailed`, ô vẫn nhập tay được.
+
+Mặc định `ghostEnabled = false`, và trạng thái model mất khi F5: ô hiện dòng chữ xám nói rõ vì sao chưa gợi ý (tắt / chưa nạp model) thay vì im lặng.
 
 **Quy tắc bắt buộc:**
 - Debounce **400ms**; mỗi lần gõ **huỷ** request cũ (`interruptGenerate` + so sánh "thế hệ"); không để kết quả cũ ghi đè.
-- Chỉ gợi ý khi: con trỏ ở cuối văn bản, ≥ 3 ký tự, model 0.5B đã `Sẵn sàng`, Ghost Text đang bật ở `/ai-settings`, không đang IME-composition (`onCompositionStart/End` — quan trọng với gõ Telex/VNI để khỏi phá dấu).
+- Chỉ gợi ý khi: con trỏ ở cuối văn bản, ≥ 6 ký tự (`GHOST_MIN_CHARS`), Ghost Text đang bật ở `/ai-settings` (gợi ý nhóm triệu chứng không cần model; nối câu bằng AI cần model 0.5B `Sẵn sàng`), không đang IME-composition (`onCompositionStart/End` — quan trọng với gõ Telex/VNI để khỏi phá dấu).
 - **Tab = nhận**, `Esc`/gõ tiếp = bỏ; không chặn Tab khi không có gợi ý (giữ khả năng di chuyển focus).
 - Không có model/WebGPU → ô hoạt động như textarea thường, không báo lỗi lặp lại.
 - Chữ mờ dùng màu `colorTextQuaternary` của antd token; `aria-hidden` cho lớp mirror.
@@ -350,7 +344,19 @@ export async function suggestInline(prefix: string, field: 'chief_complaint' | '
 
 ---
 
-## 6. Checklist cuối mỗi Task
+## 6. "Chế độ máy yếu": 0.5B + hậu kiểm + quy tắc + đo hiệu quả
+
+Công tắc ở `/ai-settings` cho bóc tách dùng 0.5B thay 1.5B (ngoại lệ đã được duyệt trong `CLAUDE.md` §1.5; mặc định vẫn 1.5B). Model 0.5B rất hay bịa, nên **đừng tin đầu ra thô**:
+
+- **Prompt ngắn:** chỉ nhận ≤ 100 ký tự (`LITE_MAX_CHARS`); câu dài phải bị chặn kèm thông báo.
+- **Hậu kiểm** (`normalizeIntake`, chạy ở cả hai chế độ, chặt hơn ở lite): mọi giá trị phải **có trong văn bản gốc** — địa chỉ/tỉnh, tên (sau khi bỏ danh xưng Anh/Chị/Ông/Bà/Ms.…), ngày sinh (đủ ngày/tháng/năm), chiều cao/cân nặng, lý do khám, thời gian, các mục danh sách (so khớp sau khi bỏ dấu). SĐT sai định dạng 10 số → bỏ; CCCD không đủ 9/12 số hoặc trùng SĐT → bỏ; chuỗi rỗng/giữ chỗ ("unknown", "N/A") → `null`.
+- **Quy tắc bổ sung** (`supplementFromText`, **không phải AI**): điền các ô còn trống bằng regex/từ điển — SĐT, danh xưng → tên + giới tính, chiều cao/cân nặng (`cao 172cm`, `1m75`), ngày sinh viết chữ, triệu chứng/bệnh mạn tính/lý do khám (`findPhrases`: không phân biệt dấu, cụm dài nhất trước, không chồng lấn, bỏ cụm bị phủ định; từ ngắn như ho/sốt/nôn/ngứa khớp **đúng dấu**), thời gian, thuốc ("uống/dùng X"), dị ứng (`[]` khi nói rõ không dị ứng). Mọi giá trị do quy tắc điền đều thêm ghi chú "(không phải AI)" vào cảnh báo.
+- **Đo hiệu quả:** thẻ "Đánh giá hiệu quả" ở `/ai-settings` chạy `public/eval/lite-cases.json` (33 ca hư cấu, đáp án do người viết) qua model thật, chấm từng trường **thô vs sau hậu kiểm** (Đúng / Đúng(null) / Một phần / Sai / Bỏ sót / Bịa), xuất CSV/JSON. Lần chạy thật trên 21 ca đầu: thô đúng 30%, bịa 24% → sau hậu kiểm + quy tắc đúng 98%, bịa 0%. **Cảnh báo:** từ điển được chỉnh theo chính các ca đó nên con số lạc quan; muốn biết thật phải thêm câu nhập liệu thật của lễ tân vào file ca rồi chạy lại. Phần lớn giá trị đúng ở lite đến từ quy tắc chứ không phải model.
+- Chạy 0.5B nhiều ca liên tiếp trên iGPU có thể mất GPU (device lost): runner dừng sau 3 lỗi liên tiếp.
+
+---
+
+## 7. Checklist cuối mỗi Task
 
 - [ ] `tsc --noEmit` và `npm run build` sạch.
 - [ ] Đã chạy thử đúng tiêu chí "Xong khi" của Task trong `SPEC.md` §7 (UI: mở trình duyệt, viewport 1440).
